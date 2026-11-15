@@ -99,15 +99,16 @@ describe('boot (ordem e falha alta)', () => {
       createPool: () => { order.push('pool'); return pool as any },
       assertDbSession: async () => { order.push('session') },
       assertDatabase: async (p, db, files) => { order.push('database'); return assertAuthDatabase(p, db, files) },
+      assertDomain: async () => { order.push('domain') },
       ...over,
     }
   }
 
-  it('sobe na ordem migrations → pool → sessão → banco, na porta 3004', async () => {
+  it('sobe na ordem migrations → pool → sessão → banco → domínio, na porta 3004', async () => {
     const pool = fakePool({ db: 'auth_api', applied: allApplied })
     const d = deps(pool)
     const out = await boot(ENV, d)
-    expect(d.order).toEqual(['migrations', 'pool', 'session', 'database'])
+    expect(d.order).toEqual(['migrations', 'pool', 'session', 'database', 'domain'])
     expect(out.port).toBe(3004)
     expect(out.database).toBe('auth_api')
   })
@@ -125,6 +126,11 @@ describe('boot (ordem e falha alta)', () => {
   it('sessão fora da casa derruba o boot', async () => {
     const pool = fakePool({ db: 'auth_api', applied: allApplied })
     await expect(boot(ENV, deps(pool, { assertDbSession: async () => { throw new Error('não estrita') } }))).rejects.toThrow(/não estrita/)
+    expect(pool.ended).toBe(true)
+  })
+  it('domínio da credencial sem guarda derruba o boot e fecha o pool (AUTH.E2.P2)', async () => {
+    const pool = fakePool({ db: 'auth_api', applied: allApplied })
+    await expect(boot(ENV, deps(pool, { assertDomain: async () => { throw new Error('O banco ACEITOU papel X') } }))).rejects.toThrow(/ACEITOU/)
     expect(pool.ended).toBe(true)
   })
 })
