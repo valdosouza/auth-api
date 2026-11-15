@@ -4,4 +4,5 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.live.test.ts'],
+  setupFiles: ['<rootDir>/src/test-setup/env.ts'],
 }

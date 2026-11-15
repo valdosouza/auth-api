@@ -17,12 +17,29 @@ GRANT ALL PRIVILEGES ON `auth_api`.* TO 'auth_api'@'%';
 --    Diverge de propósito do molde D-F53 ("inócua em produção").
 GRANT ALL PRIVILEGES ON `auth\_api\_adv%`.* TO 'auth_api'@'%';
 
+-- 2b. auth-api:AUTH.E2.P3 — o LOGIN lê o banco central e escreve só o ACEITE do convite (D-UC12/D-UC19). Por TABELA e COLUNA, a lista sai de
+--     `src/login/central-readiness.ts` (CENTRAL_READS/CENTRAL_WRITES) — cerca `src/__tests__/central-grant-fence.test.ts`: coluna lida pelo
+--     código ⊂ esta lista, e NUNCA `tb_user.password`, `activation_key`, `password_set_at` nem as filhas antigas da senha (D-AU14: a senha antiga
+--     não é lida nem escrita pela auth-api). A `vw_user_link` é SQL SECURITY DEFINER (sql/70): o SELECT na view basta (ela mesma lê o instante
+--     da senha em `tb_user` — o serviço não). Sem nenhum curinga `setes\_%`: o usuário auth_api não alcança schema de cliente.
+--     EXCEÇÃO à PADROES_BANCO §11.3 (leitura entre serviços só por view): o login lê TABELAS do central (`tb_user`, `tb_entity`,
+--     `tb_institution_has_user`) por coluna — o central é o dono do ator e do vínculo até o P4, e a auth-api é a futura dona do vínculo
+--     (D-AU4); decidido no parecer do guardião antes da ficha do P3. RISCO ACEITO (gate adversarial do P3): o UPDATE por coluna não
+--     restringe LINHA — uma auth-api comprometida reativaria um vínculo desligado; o fechamento (procedure DEFINER do aceite com o filtro do
+--     pendente, GRANT EXECUTE no lugar do UPDATE) fica para o P4 (escritores do vínculo).
+GRANT SELECT ON `setes_central`.`vw_user_link` TO 'auth_api'@'%';
+GRANT SELECT (`id`, `nick_trade`) ON `setes_central`.`tb_entity` TO 'auth_api'@'%';
+GRANT SELECT (`id`, `active`, `deleted`) ON `setes_central`.`tb_user` TO 'auth_api'@'%';
+GRANT SELECT (`tb_institution_id`, `tb_user_id`, `kind`, `active`, `deleted`, `invited_at`, `accepted_at`, `invite_withdrawn_at`),
+      UPDATE (`active`, `accepted_at`, `updated_at`)
+   ON `setes_central`.`tb_institution_has_user` TO 'auth_api'@'%';
+
 -- 3. Conferência (suíte `npm run test:grants`, src/__tests__/grants.live.test.ts), pela conexão do 'auth_api':
 --    - `SELECT password FROM setes_central.tb_user LIMIT 1`      → ER_TABLEACCESS_DENIED_ERROR (ou ER_DBACCESS_DENIED_ERROR)
 --    - `CREATE DATABASE setes_conferencia_auth`                  → ER_DBACCESS_DENIED_ERROR
 --    - `CREATE DATABASE fiscal_api_conferencia_auth`             → ER_DBACCESS_DENIED_ERROR
 --    - `CREATE DATABASE auth_api_adv_conferencia` + `DROP …`     → passam no dev; em PRODUÇÃO → ER_DBACCESS_DENIED_ERROR (D-AU14)
---    - `SHOW GRANTS FOR CURRENT_USER()`                           → no dev só as linhas 1 e 2; em produção só a linha 1 (mais o USAGE)
+--    - `SHOW GRANTS FOR CURRENT_USER()`                           → no dev as linhas 1, 2 e as 4 da §2b; em produção a 1 e as da §2b (mais o USAGE)
 --
 -- Ordem na implantação: este script ANTES do 1º boot da auth-api.
 

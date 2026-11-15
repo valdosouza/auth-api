@@ -33,7 +33,7 @@ export function assertAuthDbName(name: string, opts: { production?: boolean } = 
 }
 
 export function dbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AuthDbConfig {
-  const production = env.NODE_ENV === 'production'
+  const production = (env.NODE_ENV ?? '').trim().toLowerCase() === 'production'   // a mesma regra do mailer (re-gate do P3)
   const database = assertAuthDbName(env.AUTH_DB_NAME ?? AUTH_DB_NAME, { production })
   if (!env.DB_USER) throw new Error('DB_USER ausente — a auth-api conecta com o usuário próprio dela (ops/grants.sql)')
   const port = Number(env.DB_PORT ?? 3306)
