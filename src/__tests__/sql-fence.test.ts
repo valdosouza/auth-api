@@ -30,6 +30,19 @@ describe('cerca das migrations do auth_api', () => {
     expect(code).not.toMatch(/INSERT\s+IGNORE/i)
     expect(code).not.toMatch(/check_constraint_checks|foreign_key_checks/i)
   })
+  it('só o ato liga a variável da sessão de re-sincronia (@auth_credential_resync)', () => {
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name)
+        if (e.isDirectory()) { if (e.name !== '__tests__' && e.name !== 'node_modules') walk(p) }
+        else if (/\.(ts|js)$/.test(p) && /auth_credential_resync/.test(fs.readFileSync(p, 'utf8'))) offenders.push(path.relative(ROOT, p).replace(/\\/g, '/'))
+      }
+    }
+    walk(path.join(ROOT, 'src'))
+    walk(path.join(ROOT, 'scripts'))
+    expect(offenders.sort()).toEqual(['src/db/credential-schema.ts', 'src/migration/credentials.ts'])   // a sonda do boot prova que a conta da aplicação NÃO escapa
+  })
   it('nenhum código do serviço cita sql_mode fora do módulo de sessão', () => {
     const offenders: string[] = []
     const walk = (dir: string) => {
