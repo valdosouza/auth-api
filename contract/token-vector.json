@@ -1,0 +1,31 @@
+{
+  "note": "VETOR DE CONTRATO DO TOKEN DA AUTH-API — SÓ DE TESTE (D-AU19). Par de chaves descartável; nunca aceitar este kid em produção.",
+  "alg": "RS256",
+  "kid": "auth-api-contract-test",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAy37HVb0TZbqIRteAup7F\nsc0eGWdPZNhw/zahFm/bRcIjkrt6bF/C9j4vYlh2Js5drsyAMURX3hwTSb2qAX6k\nrgOfriXVHKflaSMjF7yNVegz1hNUhyScGDp2bNp7X7efSHgvy6nwX98ykBu0OEJA\nnwaHKR/99H7P9n9G4vxYqibX0gYIFaysRNxpSxrCNVr62T05aqm6XedJfDWBXV2M\nYQB7qHc2MxajbxJGnu+16GjTlalqlMYNeu1WsDRVBsg+PWkkJFcCn/J9Znj2IcTx\nE3i9oL5D/tYjx7kZLClfuMknbyuZC27CXCsRF3PYtuZJ+ImSkkO1vmWcfrnX7HFB\nuwIDAQAB\n-----END PUBLIC KEY-----\n",
+  "claims": {
+    "institutionId": 1,
+    "userId": 2,
+    "schemaName": "setes_contrato"
+  },
+  "iat": 1763164800,
+  "exp": 4916764800,
+  "cases": {
+    "final_sem_role": {
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImF1dGgtYXBpLWNvbnRyYWN0LXRlc3QifQ.eyJpbnN0aXR1dGlvbklkIjoxLCJ1c2VySWQiOjIsInNjaGVtYU5hbWUiOiJzZXRlc19jb250cmF0byIsImlhdCI6MTc2MzE2NDgwMCwiZXhwIjo0OTE2NzY0ODAwfQ.f4lfxl-QfX1jOE7XqGgKu6PkoDWFEJaCcWKNhdSwy6ioQegImLa6IK5eFZx_xRfNrQbzQv3fLYd_9UNUcrhFG1n-oa1bMat6DXF3CmzQZYzxEyL9BpJl1NvdWh4jN2Cmy3tB1Ci5PsyXTUZcKT5Vzmyox46E_BcPtumfm-g6VRUUqAx3cDJeOOpnDmFpXsyDqcagDSd5_cfmPnCKWVhKJGbRV3JCn3hvAPvyGiS5Zdo8TXcJn970yJHifCTu-G-4N9NnEBPzl_NhbWv7kV2VFSgcEfz1pzF1LGGabkXFus0pmMkDZUwSk27bWoK3Jcc3MCuf_eUG5AvLMC_O9nK9cQ",
+      "expect": "ACEITAR como token final; perfil/admin vêm da leitura VIVA (D-AU3)"
+    },
+    "final_com_role_legado": {
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImF1dGgtYXBpLWNvbnRyYWN0LXRlc3QifQ.eyJpbnN0aXR1dGlvbklkIjoxLCJ1c2VySWQiOjIsInNjaGVtYU5hbWUiOiJzZXRlc19jb250cmF0byIsInJvbGUiOiJzdXBlciIsImlhdCI6MTc2MzE2NDgwMCwiZXhwIjo0OTE2NzY0ODAwfQ.FZSF3i4VF3OQ5h9iY8FNv4cnehVRShi_r8pZTDo6tV9UntHabPCPUbn2PS-oLQVzIwIxo656-jp8zMWBqWfDHyM1qr1yFPz-2mxbIjxJWB4xEuePXmeRoakaUr_2Y24CS4Y619G-Pvmy7IfDMw8_eEAvvNrLljTdpL7RKThnrKhnYAjYJ9_GIekYFuxmAEXw1uA6fu1-40Z7cT9MjEGoChejbk6S5sBw4ms4U8hQniCotbf4aUW7EQhSMVH0fHM2uRFLEVxEXTkieBBokgxYFJmRpT5YtqwPhLfypko5167NbOHRoVimFmzlUy_OjMaruzr9cMRB7fnmIO0mrbyYqw",
+      "expect": "ACEITAR e IGNORAR o role (D-AU19: transição — o role 'super' do token NUNCA concede nada)"
+    },
+    "selecao": {
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImF1dGgtYXBpLWNvbnRyYWN0LXRlc3QifQ.eyJ1c2VySWQiOjIsInNjb3BlIjoic2VsZWN0LWluc3RpdHV0aW9uIiwiaWF0IjoxNzYzMTY0ODAwLCJleHAiOjQ5MTY3NjQ4MDB9.jak66Y_1-jPdNI4iDs1jAo7l6GVKw9H7lxBfSaJxAd2Fub9xisydKQ1hn4iTWPiYE38QmOmendH7Z99ajXhs4fz0uHH5O-lmR03tXtSkQA7ClDOZ45oxHB3uUIPqZf2ogd0n_yvKboPRrNm4WioNytmMEXqTn6Jc6zrSKqNChcC6CeCCnIMuiMzBbA3tfs9MCPlg4fs6e317Tzq2NLNKB83UNk3DKvRiCUzBKUFvRxZgb9ksnmb-3bqxW_tBPjAmOyrX0nN-c_x2yNvIXQsl4YAEGTQNYt0mahFOLJKEmZvSIzERzF917Ea7gW6VjaXHmfUahFwvKiqcIArS_FDkpg",
+      "expect": "RECUSAR como token final (é token de seleção)"
+    },
+    "final_sem_iat": {
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImF1dGgtYXBpLWNvbnRyYWN0LXRlc3QifQ.eyJpbnN0aXR1dGlvbklkIjoxLCJ1c2VySWQiOjIsInNjaGVtYU5hbWUiOiJzZXRlc19jb250cmF0byIsImV4cCI6NDkxNjc2NDgwMH0.k740MYWtRuUn_d8c6UTNQW_1rjR6-vTwV4NJ2w6Q01lm_Q-rvUVOIPSK027m-fcxclBXSRXKQMyY0W40AWQinbs9Z2jDmrDg2SQ4RXuenArHKAfvAUk2U7yncPOqLZUPJjZc-p6WPpO9kU0DTDC3U-Db3D1QZj4q2U3QWGisQ7T0VPKpOAIHcZKNVxNpEnOMnCEWzektYZ7pzU_yBUcj08svjHNXCEcEvceFNB_FHptSNJMmgLwOTAXgHHVaRWSEgT7c5SIQtkumEWGbHx_W6BSwFR6fu1DXsSyXFBJ0Go6pS1Swj6y-KNk1wTsgu-wKqxyUcXEHinUg6_QHR9QKMA",
+      "expect": "RECUSAR (sem iat a revogação pela senha seria falha aberta — D-EA7)"
+    }
+  }
+}
