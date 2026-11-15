@@ -1,0 +1,10 @@
+-- auth-api · 001 · baseline do banco `auth_api` (auth-api:AUTH.E2.P1.T2; D-AU4, D-AU7)
+--
+-- O banco nasce pelo executor (src/db/migrations.ts): CREATE DATABASE `auth_api` utf8mb4_unicode_ci + a tabela `_migrations`
+-- (PADROES_BANCO §11 regra 2). Esta migration marca a versão inicial e não cria tabela de negócio: a credencial
+-- (`tb_user_credential` e filhas — D-AU5) nasce no AUTH.E2.P2, com o guardião e o revisar-ddl dela.
+--
+-- Regras do banco, valendo para toda migration futura (cerca em src/__tests__/sql-fence.test.ts):
+--   - nenhum objeto `setes_*` e nenhuma FK para outro banco (PADROES_BANCO §11.1) — o usuário é chaveado por `tb_user_id`, sem REFERENCES;
+--   - nada de `sql_mode` nem `INSERT IGNORE` (o executor roda na sessão estrita — D-NE173);
+--   - domínio fechado = CHECK binário (PADROES_BANCO §11.11).
