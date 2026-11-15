@@ -43,7 +43,8 @@ describe('cerca das migrations do auth_api', () => {
     walk(path.join(ROOT, 'scripts'))
     expect(offenders.sort()).toEqual(['src/db/credential-schema.ts', 'src/migration/credentials.ts'])   // a sonda do boot prova que a conta da aplicação NÃO escapa
   })
-  it('nenhum código do serviço cita sql_mode fora do módulo de sessão', () => {
+  // PADROES_BANCO §11.11 (e), reapontada na adoção da `setes-db` (AUTH.E2.P8, R5 do parecer): o modo da sessão mora na biblioteca
+  it('nenhum código do serviço cita sql_mode — o modo da sessão é do setes-db/session', () => {
     const offenders: string[] = []
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -53,6 +54,10 @@ describe('cerca das migrations do auth_api', () => {
       }
     }
     walk(path.join(ROOT, 'src'))
-    expect(offenders.sort()).toEqual(['src/db/migrations.ts', 'src/db/pool.ts', 'src/db/sql-mode.ts'])
+    expect(offenders).toEqual([])
+    // o pool e o executor da auth-api usam a biblioteca, e é ela que fixa o modo
+    expect(fs.readFileSync(path.join(ROOT, 'src', 'db', 'pool.ts'), 'utf8')).toMatch(/from 'setes-db\/session'/)
+    expect(fs.readFileSync(path.join(ROOT, 'src', 'db', 'migrations.ts'), 'utf8')).toMatch(/from 'setes-db\/migrations'/)
+    expect(fs.readFileSync(require.resolve('setes-db/session'), 'utf8')).toMatch(/SET SESSION sql_mode/)
   })
 })

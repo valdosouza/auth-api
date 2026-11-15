@@ -3,7 +3,7 @@ import path from 'path'
 import { listMigrationFiles, splitStatements, assertAppliedMatchFiles, MIGRATIONS_DIR } from '../db/migrations'
 import {
   STRICT_SESSION_SQL, assertSqlModeOfHouse, assertServerSqlModeClean, forbiddenSqlModesIn, sqlModeIsStrict,
-} from '../db/sql-mode'
+} from 'setes-db/session'
 
 describe('executor de migrations — arquivos (PADROES_BANCO §11.14)', () => {
   it('ordena e lê versão e nome', () => {

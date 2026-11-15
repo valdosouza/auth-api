@@ -5,7 +5,7 @@ import { AuthDbConfig } from '../db/config'
 import { runMigrations } from '../db/migrations'
 import { createAuthPool } from '../db/pool'
 import { assertCredentialDomainEnforced } from '../db/credential-schema'
-import { STRICT_SESSION_SQL } from '../db/sql-mode'
+import { STRICT_SESSION_SQL } from 'setes-db/session'
 import { migrateCredentials, CHILD_TABLES } from '../migration/credentials'
 import { boot } from '../boot'
 

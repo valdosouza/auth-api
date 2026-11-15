@@ -7,7 +7,7 @@
 //      npm run migrate:credentials -- --vai --confirmo-setes-api-parado   (o ATO)
 import mysql from 'mysql2/promise'
 import { assertAuthDbName, AUTH_DB_NAME } from '../src/db/config'
-import { STRICT_SESSION_SQL, assertSqlModeOfHouse, assertServerSqlModeClean } from '../src/db/sql-mode'
+import { STRICT_SESSION_SQL, assertSqlModeOfHouse, assertServerSqlModeClean } from 'setes-db/session'
 import { migrateCredentials } from '../src/migration/credentials'
 import { argumentErrors, npmSwallowedFlags, wantsCommit } from './migrate-credentials-args'
 

@@ -23,6 +23,7 @@
     "jsonwebtoken": "^9.0.3",
     "mysql2": "3.24.5",
     "nodemailer": "^6.10.1",
+    "setes-db": "file:vendor/setes-db-0.1.0.tgz",
     "zod": "^3.25.76"
   },
   "devDependencies": {
