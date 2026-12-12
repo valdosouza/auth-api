@@ -1,8 +1,27 @@
 {
   "name": "auth-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Autoridade de acesso do ERP web (Gestão 2027) — porta 3004, /v1, banco próprio auth_api (D-AU1, D-AU4, D-AU7)",
+  "exports": {
+    "./fields": {
+      "types": "./dist/fields.d.ts",
+      "default": "./dist/fields.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "fields": [
+        "dist/fields.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist/fields.js",
+    "dist/fields.d.ts",
+    "dist/fields/"
+  ],
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
@@ -14,7 +33,9 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "migrate:credentials": "tsx scripts/migrate-credentials.ts",
     "contract:token": "tsx scripts/make-token-vector.ts",
-    "super:reset-password": "tsx scripts/reset-super-password.ts"
+    "super:reset-password": "tsx scripts/reset-super-password.ts",
+    "contract:fields": "tsx scripts/make-fields-vector.ts",
+    "pack:release": "node scripts/pack-release.mjs"
   },
   "dependencies": {
     "dotenv": "^16.3.1",
@@ -26,6 +47,9 @@
     "setes-db": "file:vendor/setes-db-0.1.0.tgz",
     "zod": "^3.25.76"
   },
+  "bundleDependencies": [
+    "setes-db"
+  ],
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/jest": "^29.5.11",
