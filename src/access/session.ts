@@ -30,7 +30,9 @@ export function iatAsUtcDatetime(iat: number): string {
  * Gates do P3 (socrático M1, adversarial M1/B2): a `vw_user_link` lê o instante de `setes_central.tb_user`, que a auth-api NÃO escreve
  * (nada de dual-write) — então a sessão confere TAMBÉM a CREDENCIAL no `auth_api` (o mesmo pool): viva (`deleted = 'N'`) e com a senha
  * definida ATÉ o `iat`. A troca de senha feita na auth-api derruba as sessões antigas já agora, e a credencial excluída também; sem
- * credencial = sem sessão (todo token da auth-api nasceu de uma credencial). O P5 move o instante para a view (`vw_user_access`).
+ * credencial = sem sessão (todo token da auth-api nasceu de uma credencial). O P5 (D-AU35) pôs o instante da CREDENCIAL no texto da
+ * `vw_user_link` da auth-api (`src/access-views/text.ts`), que entra no ato da janela (AUTH.E2.P7.T10); até lá a view real é a do
+ * `sql/70`, e esta conferência fica (depois dela, é redundante e inofensiva).
  */
 export async function sessionOf(q: Queryable, who: TokenIdentity, iat: number): Promise<LiveSession | null> {
   // o validador ÚNICO do schema de cliente (auth-api:AUTH.E2.P4, mudança 3; D-AU26)

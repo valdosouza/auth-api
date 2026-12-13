@@ -1,0 +1,90 @@
+{
+  "about": "auth-api:AUTH.E2.P5 — o texto das views do veredito, renderizado com os nomes de produção (D-AU35). Gerado por scripts/make-access-views-vector.ts.",
+  "names": {
+    "central": "setes_central",
+    "auth": "auth_api",
+    "tenant": "(sem qualificador — a migration roda dentro do schema)",
+    "definer": "'setes_migration'@'%'"
+  },
+  "columns": {
+    "vw_interface_catalog": [
+      "tb_interface_id",
+      "interface_key",
+      "delegable"
+    ],
+    "vw_user_link": [
+      "tb_user_id",
+      "tb_institution_id",
+      "schema_name",
+      "password_set_at",
+      "profile",
+      "vendor"
+    ],
+    "vw_interface_privilege": [
+      "tb_interface_id",
+      "interface_key",
+      "tb_privilege_id",
+      "privilege"
+    ],
+    "vw_user_reach": [
+      "tb_user_id",
+      "tb_institution_id",
+      "tb_interface_id",
+      "interface_key",
+      "profile",
+      "delegable"
+    ],
+    "vw_user_access": [
+      "tb_user_id",
+      "tb_institution_id",
+      "tb_interface_id",
+      "interface_key",
+      "tb_privilege_id",
+      "privilege",
+      "profile",
+      "delegable"
+    ]
+  },
+  "central_additive": [
+    {
+      "sql": "SET NAMES utf8mb4",
+      "sha256": "dba85262f83250a1743703cea6ed3b8a9cd931b871f2c6294115a7dedb9b5adf"
+    },
+    {
+      "sql": "CREATE OR REPLACE DEFINER = 'setes_migration'@'%' SQL SECURITY DEFINER VIEW `setes_central`.`vw_interface_privilege` AS\nSELECT c.`tb_interface_id`,\n       c.`interface_key`,\n       p.`id` AS `tb_privilege_id`,\n       p.`description` COLLATE utf8mb4_bin AS `privilege`\n  FROM `setes_central`.`vw_interface_catalog` c\n  JOIN `setes_central`.`tb_privilege` p\n    ON p.`deleted` = 'N' AND CHAR_LENGTH(p.`description`) = CHAR_LENGTH(RTRIM(p.`description`))\n  LEFT JOIN `setes_central`.`tb_interface_has_privilege` ihp FORCE INDEX (PRIMARY)\n    ON ihp.`tb_interface_id` = c.`tb_interface_id` AND ihp.`tb_privilege_id` = p.`id`\n   AND ihp.`active` = 'S' AND ihp.`deleted` = 'N'\n WHERE ihp.`tb_interface_id` IS NOT NULL\n    OR (p.`id` = 11 AND p.`description` COLLATE utf8mb4_bin = 'CONFIGURAR'\n        AND (EXISTS (SELECT 1 FROM `setes_central`.`tb_interface_has_config` hc\n                      WHERE hc.`tb_interface_id` = c.`tb_interface_id` AND hc.`deleted` = 'N')\n          OR EXISTS (SELECT 1 FROM `setes_central`.`tb_interface_has_field` hf\n                      WHERE hf.`tb_interface_id` = c.`tb_interface_id` AND hf.`deleted` = 'N')))",
+      "sha256": "1d24f1c4bc3dd9a9ee9d5fd4b29c2b0a32a18630ffad0924d50a80cc2a659237"
+    }
+  ],
+  "central_window": [
+    {
+      "sql": "SET NAMES utf8mb4",
+      "sha256": "dba85262f83250a1743703cea6ed3b8a9cd931b871f2c6294115a7dedb9b5adf"
+    },
+    {
+      "sql": "CREATE OR REPLACE DEFINER = 'setes_migration'@'%' SQL SECURITY DEFINER VIEW `setes_central`.`vw_interface_catalog` AS\nSELECT i.`id` AS `tb_interface_id`,\n       i.`i18n_key` COLLATE utf8mb4_bin AS `interface_key`,\n       (CASE WHEN i.`i18n_key` COLLATE utf8mb4_bin IN ('institution-interfaces')\n             THEN 'S' ELSE 'N' END) COLLATE utf8mb4_bin AS `delegable`\n  FROM `setes_central`.`tb_interface` i FORCE INDEX (PRIMARY)\n WHERE i.`deleted` = 'N'\n   AND CHAR_LENGTH(i.`i18n_key`) = CHAR_LENGTH(RTRIM(i.`i18n_key`))",
+      "sha256": "b74ef1eb687f7eb17863244ebc43c00bbed3d6e38f776e476f0eef95fa310161"
+    },
+    {
+      "sql": "CREATE OR REPLACE DEFINER = 'setes_migration'@'%' SQL SECURITY DEFINER VIEW `setes_central`.`vw_user_link` AS\nSELECT ihu.`tb_user_id`,\n       ihu.`tb_institution_id`,\n       i.`schema_name`,\n       c.`password_set_at`,\n       (CASE\n          WHEN CHAR_LENGTH(ihu.`kind`) = CHAR_LENGTH(RTRIM(ihu.`kind`)) AND ihu.`kind` COLLATE utf8mb4_bin = 'super'\n               AND ihu.`tb_institution_id` = 1 THEN 'super'\n          WHEN CHAR_LENGTH(ihu.`kind`) = CHAR_LENGTH(RTRIM(ihu.`kind`)) AND ihu.`kind` COLLATE utf8mb4_bin = 'admin' THEN 'admin'\n          ELSE 'user'\n        END) COLLATE utf8mb4_bin AS `profile`,\n       (CASE WHEN ihu.`tb_institution_id` = 1 THEN 'S' ELSE 'N' END) COLLATE utf8mb4_bin AS `vendor`\n  FROM `setes_central`.`tb_institution_has_user` ihu\n  JOIN `setes_central`.`tb_user` u ON u.`id` = ihu.`tb_user_id` AND u.`active` = 'S' AND u.`deleted` = 'N'\n  JOIN `auth_api`.`tb_user_credential` c ON c.`tb_user_id` = ihu.`tb_user_id` AND c.`deleted` = 'N'\n  JOIN `setes_central`.`tb_institution` i ON i.`id` = ihu.`tb_institution_id` AND i.`active` = 'S' AND i.`deleted` = 'N'\n WHERE ihu.`active` = 'S' AND ihu.`deleted` = 'N'",
+      "sha256": "20e75ca734316032d8ee66468bac1e6531dad5b7448f352b860d16ddae7add93"
+    },
+    {
+      "sql": "CREATE OR REPLACE DEFINER = 'setes_migration'@'%' SQL SECURITY DEFINER VIEW `setes_central`.`vw_interface_privilege` AS\nSELECT c.`tb_interface_id`,\n       c.`interface_key`,\n       p.`id` AS `tb_privilege_id`,\n       p.`description` COLLATE utf8mb4_bin AS `privilege`\n  FROM `setes_central`.`vw_interface_catalog` c\n  JOIN `setes_central`.`tb_privilege` p\n    ON p.`deleted` = 'N' AND CHAR_LENGTH(p.`description`) = CHAR_LENGTH(RTRIM(p.`description`))\n  LEFT JOIN `setes_central`.`tb_interface_has_privilege` ihp FORCE INDEX (PRIMARY)\n    ON ihp.`tb_interface_id` = c.`tb_interface_id` AND ihp.`tb_privilege_id` = p.`id`\n   AND ihp.`active` = 'S' AND ihp.`deleted` = 'N'\n WHERE ihp.`tb_interface_id` IS NOT NULL\n    OR (p.`id` = 11 AND p.`description` COLLATE utf8mb4_bin = 'CONFIGURAR'\n        AND (EXISTS (SELECT 1 FROM `setes_central`.`tb_interface_has_config` hc\n                      WHERE hc.`tb_interface_id` = c.`tb_interface_id` AND hc.`deleted` = 'N')\n          OR EXISTS (SELECT 1 FROM `setes_central`.`tb_interface_has_field` hf\n                      WHERE hf.`tb_interface_id` = c.`tb_interface_id` AND hf.`deleted` = 'N')))",
+      "sha256": "1d24f1c4bc3dd9a9ee9d5fd4b29c2b0a32a18630ffad0924d50a80cc2a659237"
+    }
+  ],
+  "tenant": [
+    {
+      "sql": "SET NAMES utf8mb4",
+      "sha256": "dba85262f83250a1743703cea6ed3b8a9cd931b871f2c6294115a7dedb9b5adf"
+    },
+    {
+      "sql": "CREATE OR REPLACE SQL SECURITY DEFINER VIEW `vw_user_reach` AS\nSELECT l.`tb_user_id`,\n       l.`tb_institution_id`,\n       c.`tb_interface_id`,\n       c.`interface_key`,\n       l.`profile`,\n       c.`delegable`\n  FROM `setes_central`.`vw_user_link` l\n CROSS JOIN `setes_central`.`vw_interface_catalog` c\n  LEFT JOIN `tb_institution_has_interface` ihi\n    ON ihi.`tb_institution_id` = l.`tb_institution_id`\n   AND ihi.`tb_interface_id` = c.`tb_interface_id`\n   AND ihi.`active` = 'S' AND ihi.`deleted` = 'N'\n WHERE l.`profile` = 'super'\n    OR (c.`delegable` = 'S' AND l.`vendor` = 'S')\n    OR (c.`delegable` = 'N' AND ihi.`tb_interface_id` IS NOT NULL)",
+      "sha256": "97d28becaef265e4ec16de9f64c7098e948d7e36b1ca612ec835625cde530bcc"
+    },
+    {
+      "sql": "CREATE OR REPLACE SQL SECURITY DEFINER VIEW `vw_user_access` AS\nSELECT r.`tb_user_id`,\n       r.`tb_institution_id`,\n       r.`tb_interface_id`,\n       r.`interface_key`,\n       v.`tb_privilege_id`,\n       v.`privilege`,\n       r.`profile`,\n       r.`delegable`\n  FROM `vw_user_reach` r\n  JOIN `setes_central`.`vw_interface_privilege` v\n    ON v.`tb_interface_id` = r.`tb_interface_id`\n  LEFT JOIN `tb_user_has_privilege` g\n    ON g.`tb_user_id` = r.`tb_user_id`\n   AND g.`tb_institution_id` = r.`tb_institution_id`\n   AND g.`tb_interface_id` = v.`tb_interface_id`\n   AND g.`tb_privilege_id` = v.`tb_privilege_id`\n   AND g.`active` = 'S' AND g.`deleted` = 'N'\n WHERE r.`profile` = 'super'\n    OR (r.`profile` = 'admin' AND r.`delegable` = 'N')\n    OR g.`tb_user_id` IS NOT NULL",
+      "sha256": "c571f6af0ac7a4a9f0a403f7da418835a5c892f176c8ae5e9577bb5079a7f486"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { centralViewStatements } from '../access-views'
 import crypto from 'crypto'
 import mysql, { Connection } from 'mysql2/promise'
 import { AuthDbConfig } from '../db/config'
@@ -46,7 +47,8 @@ beforeAll(async () => {
   root = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, dateStrings: true, charset: 'utf8mb4' })
   const [[me]] = await root.query<any[]>('SELECT CURRENT_USER() AS u')
   await root.query(`CREATE DATABASE \`${CENTRAL}\` CHARACTER SET utf8mb4`)
-  for (const t of ['tb_user', 'tb_entity', 'tb_institution', 'tb_institution_has_user', 'tb_interface', 'tb_interface_has_privilege', 'tb_privilege']) {
+  for (const t of ['tb_user', 'tb_entity', 'tb_institution', 'tb_institution_has_user', 'tb_interface', 'tb_interface_has_privilege', 'tb_privilege',
+    'tb_interface_has_config', 'tb_interface_has_field']) {
     await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
   }
   await root.query(`CREATE DATABASE \`${CLI}\` CHARACTER SET utf8mb4`)
@@ -54,6 +56,8 @@ beforeAll(async () => {
     await root.query(`CREATE TABLE \`${CLI}\`.\`${t}\` LIKE \`setes_setes\`.\`${t}\``)
   }
   await runMigrations(cfg(AUTH))
+  // auth-api:AUTH.E2.P5 (D-AU29): a tela lê o par da `vw_interface_privilege` — o texto da auth-api, etapa window, no central falso
+  for (const s of centralViewStatements({ central: CENTRAL, auth: AUTH, stage: 'window' })) await root.query(s)
   await installTenantWriters(root, { house: AUTH, definer: String(me.u), allowDisposable: true })
   const now = '2026-12-12 10:00:00'
   for (const [id, name] of [[7, 'Acme']] as const) {

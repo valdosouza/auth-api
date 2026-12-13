@@ -50,9 +50,14 @@ function extractTgz(tgz: Buffer, dest: string): string[] {
   return names
 }
 
-describe('T5 — o pacote `auth-api-0.2.0.tgz` (só o subpath `./fields`, com o `setes-db` dentro)', () => {
+// auth-api:AUTH.E2.P5 (mudança 1): a 0.3.0 traz o 2º subpath, `./access-views` (o texto das views do veredito, D-AU35), com os validadores puros
+// de nome que ele usa (`dist/db/central`, `config`, `tenant-schema`).
+const DB_FILES = ['central', 'config', 'tenant-schema'].flatMap(m => [`dist/db/${m}.js`, `dist/db/${m}.d.ts`])
+
+describe('T5/P5 — o pacote `auth-api-0.3.0.tgz` (os subpaths `./fields` e `./access-views`, com o `setes-db` dentro)', () => {
   const ALLOWED = (f: string): boolean =>
-    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts'].includes(f) || /^dist\/fields\/[^/]+$/.test(f) || f.startsWith('node_modules/setes-db/')
+    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES].includes(f)
+    || /^dist\/(fields|access-views)\/[^/]+$/.test(f) || f.startsWith('node_modules/setes-db/')
   let tgzFile = ''
 
   beforeAll(() => {
@@ -60,15 +65,16 @@ describe('T5 — o pacote `auth-api-0.2.0.tgz` (só o subpath `./fields`, com o 
     const packDir = path.join(tmp, 'pack')
     fs.mkdirSync(packDir)
     npm(ROOT, 'pack', '--pack-destination', path.relative(ROOT, packDir).replace(/\\/g, '/'))
-    tgzFile = path.join(packDir, 'auth-api-0.2.0.tgz')
+    tgzFile = path.join(packDir, 'auth-api-0.3.0.tgz')
   })
 
   it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, `contract/`', () => {
     const [res] = JSON.parse(npm(ROOT, 'pack', '--dry-run', '--json')) as { name: string; version: string; files: { path: string }[]; bundled: string[] }[]
-    expect([res.name, res.version]).toEqual(['auth-api', '0.2.0'])
+    expect([res.name, res.version]).toEqual(['auth-api', '0.3.0'])
     const files = res.files.map(f => f.path.replace(/\\/g, '/'))
     expect(files.filter(f => !ALLOWED(f))).toEqual([])
-    for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts']) {
+    for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts',
+      'dist/access-views.js', 'dist/access-views.d.ts', 'dist/access-views/views.js', 'dist/access-views/text.js', ...DB_FILES]) {
       expect([must, files.includes(must)]).toEqual([must, true])
     }
     expect(files.some(f => f.startsWith('node_modules/setes-db/'))).toBe(true)
@@ -93,6 +99,12 @@ describe('T5 — o pacote `auth-api-0.2.0.tgz` (só o subpath `./fields`, com o 
           !== JSON.stringify(c.out)).map(c => c.name),
         camel: v.camel.filter(c => f.fieldNameToCamel(c.in) !== c.out).map(c => c.in),
         main: (() => { try { require('auth-api'); return 'carregou' } catch (e) { return e.code } })(),
+        views: (() => {
+          const av = require('auth-api/access-views')
+          const w = require(${JSON.stringify(path.join(ROOT, 'contract', 'access-views-vector.json'))})
+          const t = av.tenantViewStatements({ central: 'setes_central' })
+          return t.length === w.tenant.length && t.every((sql, i) => sql === w.tenant[i].sql)
+        })(),
       }
       process.stdout.write(JSON.stringify(out))`
     const r = spawnSync(process.execPath, ['-e', probe], { cwd: consumer, encoding: 'utf8' })
@@ -101,6 +113,7 @@ describe('T5 — o pacote `auth-api-0.2.0.tgz` (só o subpath `./fields`, com o 
       keys: ['CLIENT_REQUIRED_MESSAGE', 'fieldNameToCamel', 'missingClientRequired', 'resolveFields'],
       message: true, resolve: [], missing: [], camel: [],
       main: 'ERR_PACKAGE_PATH_NOT_EXPORTED', // `exports` sem "."
+      views: true,                           // o `auth-api/access-views` do pacote dá o texto do vetor (o que o setes-api aplica)
     })
   })
 

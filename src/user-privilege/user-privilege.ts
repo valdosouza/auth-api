@@ -6,6 +6,9 @@
 // janela (`setes-api:AUTH.E7.P2`). Diferenças: a escrita é a procedure `sp_user_privilege_set` (D-AU26 — a lista inteira é a autoridade:
 // concede a lista, desliga as demais; vazia desliga tudo), dentro de `withAccessWrite`; o schema pelo validador ÚNICO; o central pelo nome
 // validado. O SQL de leitura nomeia a institution (D-GE3 — a concessão da matriz nunca vale na filial).
+// auth-api:AUTH.E2.P5 (mudança 3; D-AU29): o par que EXISTE sai da `vw_interface_privilege` do central — a MESMA regra que a `vw_user_access`
+// lê (o registrado vivo OU o CONFIGURAR derivado de config/campo vivo), num SQL só (`src/access-views/text.ts`). Consequência: a tela e a
+// validação do salvar deixam de ver verbo com espaço à direita e par de interface excluída (a view os tira — ficha do P5, §5).
 import pool, { Queryable } from '../db/connection'
 import { central } from '../db/central'
 import { tenantSchemaSql } from '../db/tenant-schema'
@@ -62,18 +65,17 @@ export async function listUserPrivileges(
                FROM ${s}.tb_module_has_interface mhi
                JOIN ${s}.tb_module m ON m.id = mhi.tb_module_id AND m.deleted = 'N'
               WHERE mhi.tb_interface_id = i.id AND mhi.deleted = 'N' AND mhi.active = 'S') AS moduleNames,
-            p.id AS privilegeId, p.description AS privilegeDescription,
+            ip.tb_privilege_id AS privilegeId, ip.privilege AS privilegeDescription,
             CASE WHEN uhp.tb_user_id IS NULL THEN 'N' ELSE 'S' END AS granted
        FROM ${s}.tb_institution_has_interface ihi
        INNER JOIN ${central()}.tb_interface i ON i.id = ihi.tb_interface_id AND i.deleted = 'N'
-       INNER JOIN ${central()}.tb_interface_has_privilege ihp ON ihp.tb_interface_id = i.id AND ihp.active = 'S' AND ihp.deleted = 'N'
-       INNER JOIN ${central()}.tb_privilege p ON p.id = ihp.tb_privilege_id AND p.deleted = 'N'
+       INNER JOIN ${central()}.vw_interface_privilege ip ON ip.tb_interface_id = i.id
        LEFT JOIN ${s}.tb_user_has_privilege uhp
-         ON uhp.tb_user_id = ? AND uhp.tb_institution_id = ? AND uhp.tb_interface_id = i.id AND uhp.tb_privilege_id = p.id
+         ON uhp.tb_user_id = ? AND uhp.tb_institution_id = ? AND uhp.tb_interface_id = i.id AND uhp.tb_privilege_id = ip.tb_privilege_id
         AND uhp.active = 'S' AND uhp.deleted = 'N'
       WHERE ihi.tb_institution_id = ? AND ihi.active = 'S' AND ihi.deleted = 'N'
         AND i.i18n_key NOT IN (?)
-      ORDER BY i.description, p.id`,
+      ORDER BY i.description, ip.tb_privilege_id`,
     [userId, institutionId, institutionId, excludedKeys.length > 0 ? excludedKeys : ['']]
   )
   return groupByInterface(rows as any[])
@@ -87,16 +89,15 @@ export async function listDelegableSuperPrivileges(
   const s = tenantSchemaSql(schemaName)
   const [rows] = await q.query<any[]>(
     `SELECT i.id AS interfaceId, i.description, i.i18n_key AS i18nKey, i.group_default AS groupDefault, NULL AS moduleNames,
-            p.id AS privilegeId, p.description AS privilegeDescription,
+            ip.tb_privilege_id AS privilegeId, ip.privilege AS privilegeDescription,
             CASE WHEN uhp.tb_user_id IS NULL THEN 'N' ELSE 'S' END AS granted
        FROM ${central()}.tb_interface i
-       INNER JOIN ${central()}.tb_interface_has_privilege ihp ON ihp.tb_interface_id = i.id AND ihp.active = 'S' AND ihp.deleted = 'N'
-       INNER JOIN ${central()}.tb_privilege p ON p.id = ihp.tb_privilege_id AND p.deleted = 'N'
+       INNER JOIN ${central()}.vw_interface_privilege ip ON ip.tb_interface_id = i.id
        LEFT JOIN ${s}.tb_user_has_privilege uhp
-         ON uhp.tb_user_id = ? AND uhp.tb_institution_id = ? AND uhp.tb_interface_id = i.id AND uhp.tb_privilege_id = p.id
+         ON uhp.tb_user_id = ? AND uhp.tb_institution_id = ? AND uhp.tb_interface_id = i.id AND uhp.tb_privilege_id = ip.tb_privilege_id
         AND uhp.active = 'S' AND uhp.deleted = 'N'
       WHERE i.deleted = 'N' AND i.i18n_key IN (?)
-      ORDER BY i.description, p.id`,
+      ORDER BY i.description, ip.tb_privilege_id`,
     [userId, institutionId, keys]
   )
   return groupByInterface(rows as any[])
@@ -109,11 +110,11 @@ export async function findInterfaceKey(interfaceId: number, q: Queryable = pool)
   return r ? { key: r.i18nKey ?? null, deleted: r.deleted === 'S' } : null
 }
 
-/** Ids dos privilégios definidos no catálogo para a interface. */
+/** Ids dos privilégios que EXISTEM para a interface (registrados ou o CONFIGURAR derivado — a `vw_interface_privilege`, D-AU29). */
 export async function listInterfaceCatalogPrivilegeIds(interfaceId: number, q: Queryable = pool): Promise<number[]> {
   const [rows] = await q.query<any[]>(
-    `SELECT tb_privilege_id AS privilegeId FROM ${central()}.tb_interface_has_privilege
-      WHERE tb_interface_id = ? AND active = 'S' AND deleted = 'N'`, [interfaceId])
+    `SELECT tb_privilege_id AS privilegeId FROM ${central()}.vw_interface_privilege
+      WHERE tb_interface_id = ?`, [interfaceId])
   return (rows as any[]).map(r => Number(r.privilegeId))
 }
 

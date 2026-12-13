@@ -1,0 +1,205 @@
+{
+  "cases": [
+    {
+      "name": "super",
+      "session": {
+        "institutionId": 1,
+        "userId": 100,
+        "schemaName": "setes_setes",
+        "profile": "super",
+        "vendor": true
+      },
+      "rows": [
+        {
+          "tb_interface_id": 14,
+          "interface_key": "institution-interfaces",
+          "privilege": "VISUALIZAR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "VISUALIZAR"
+        },
+        {
+          "tb_interface_id": 14,
+          "interface_key": "institution-interfaces",
+          "privilege": "ALTERAR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "INSERIR"
+        },
+        {
+          "tb_interface_id": 11,
+          "interface_key": "sales",
+          "privilege": "CONFIGURAR"
+        },
+        {
+          "tb_interface_id": 11,
+          "interface_key": "sales",
+          "privilege": "VISUALIZAR"
+        }
+      ],
+      "response": {
+        "profile": "super",
+        "vendor": true,
+        "isSuper": true,
+        "isAdmin": true,
+        "interfaces": [
+          {
+            "interfaceId": 10,
+            "interfaceKey": "customers",
+            "privileges": [
+              "INSERIR",
+              "VISUALIZAR"
+            ]
+          },
+          {
+            "interfaceId": 14,
+            "interfaceKey": "institution-interfaces",
+            "privileges": [
+              "ALTERAR",
+              "VISUALIZAR"
+            ]
+          },
+          {
+            "interfaceId": 11,
+            "interfaceKey": "sales",
+            "privileges": [
+              "VISUALIZAR",
+              "CONFIGURAR"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "admin",
+      "session": {
+        "institutionId": 7,
+        "userId": 130,
+        "schemaName": "setes_acme",
+        "profile": "admin",
+        "vendor": false
+      },
+      "rows": [
+        {
+          "tb_interface_id": 11,
+          "interface_key": "sales",
+          "privilege": "VISUALIZAR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "ALTERAR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "VISUALIZAR"
+        },
+        {
+          "tb_interface_id": 11,
+          "interface_key": "sales",
+          "privilege": "CONFIGURAR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "INSERIR"
+        }
+      ],
+      "response": {
+        "profile": "admin",
+        "vendor": false,
+        "isSuper": false,
+        "isAdmin": true,
+        "interfaces": [
+          {
+            "interfaceId": 10,
+            "interfaceKey": "customers",
+            "privileges": [
+              "INSERIR",
+              "ALTERAR",
+              "VISUALIZAR"
+            ]
+          },
+          {
+            "interfaceId": 11,
+            "interfaceKey": "sales",
+            "privileges": [
+              "VISUALIZAR",
+              "CONFIGURAR"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "user",
+      "session": {
+        "institutionId": 7,
+        "userId": 40,
+        "schemaName": "setes_acme",
+        "profile": "user",
+        "vendor": false
+      },
+      "rows": [
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "VISUALIZAR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "INSERIR"
+        },
+        {
+          "tb_interface_id": 10,
+          "interface_key": "customers",
+          "privilege": "APROVAR"
+        },
+        {
+          "tb_interface_id": 11,
+          "interface_key": "sales",
+          "privilege": "VISUALIZAR "
+        },
+        {
+          "tb_interface_id": 12,
+          "interface_key": "Reports",
+          "privilege": "VISUALIZAR"
+        },
+        {
+          "tb_interface_id": 11,
+          "interface_key": "sales",
+          "privilege": "CONFIGURAR"
+        }
+      ],
+      "response": {
+        "profile": "user",
+        "vendor": false,
+        "isSuper": false,
+        "isAdmin": false,
+        "interfaces": [
+          {
+            "interfaceId": 10,
+            "interfaceKey": "customers",
+            "privileges": [
+              "INSERIR",
+              "VISUALIZAR"
+            ]
+          },
+          {
+            "interfaceId": 11,
+            "interfaceKey": "sales",
+            "privileges": [
+              "CONFIGURAR"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

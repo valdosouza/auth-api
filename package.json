@@ -1,6 +1,6 @@
 {
   "name": "auth-api",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Autoridade de acesso do ERP web (Gestão 2027) — porta 3004, /v1, banco próprio auth_api (D-AU1, D-AU4, D-AU7)",
   "exports": {
@@ -8,19 +8,35 @@
       "types": "./dist/fields.d.ts",
       "default": "./dist/fields.js"
     },
+    "./access-views": {
+      "types": "./dist/access-views.d.ts",
+      "default": "./dist/access-views.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "fields": [
         "dist/fields.d.ts"
+      ],
+      "access-views": [
+        "dist/access-views.d.ts"
       ]
     }
   },
   "files": [
     "dist/fields.js",
     "dist/fields.d.ts",
-    "dist/fields/"
+    "dist/fields/",
+    "dist/access-views.js",
+    "dist/access-views.d.ts",
+    "dist/access-views/",
+    "dist/db/central.js",
+    "dist/db/central.d.ts",
+    "dist/db/config.js",
+    "dist/db/config.d.ts",
+    "dist/db/tenant-schema.js",
+    "dist/db/tenant-schema.d.ts"
   ],
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -35,7 +51,10 @@
     "contract:token": "tsx scripts/make-token-vector.ts",
     "super:reset-password": "tsx scripts/reset-super-password.ts",
     "contract:fields": "tsx scripts/make-fields-vector.ts",
-    "pack:release": "node scripts/pack-release.mjs"
+    "pack:release": "node scripts/pack-release.mjs",
+    "contract:access-views": "tsx scripts/make-access-views-vector.ts",
+    "contract:access": "tsx scripts/make-access-vector.ts",
+    "test:perf": "jest --runInBand -c jest.perf.config.js"
   },
   "dependencies": {
     "dotenv": "^16.3.1",
@@ -74,7 +93,8 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "[.]live[.]test[.]ts$"
+      "[.]live[.]test[.]ts$",
+      "[.]perf[.]test[.]ts$"
     ],
     "setupFiles": [
       "<rootDir>/src/test-setup/env.ts"

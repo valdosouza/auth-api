@@ -6,6 +6,7 @@ import interfacesRoutes from './registry/interfaces'
 import { authMiddleware } from './http/auth.middleware'
 import { superGuard, adminGuard, delegatedSuperGuard } from './http/guards'
 import usersRoutes from './users/users.routes'
+import verdictRoutes from './verdict/verdict.routes'
 import { institutionsRouter, institutionInterfacesRouter } from './license/routes'
 import { rateLimitMiddleware } from './http/rate-limit'
 import { contentionToHttpError } from './db/contention'
@@ -60,6 +61,8 @@ export function createApp(ctx: AppContext): Express {
   v1.use('/institution-interfaces', authMiddleware, delegatedSuperGuard('institution-interfaces'), institutionInterfacesRouter)
   // mudança 9: o cadastro de Usuário — o vínculo, o convite e a credencial (o `admitUser`), atrás do adminGuard (D-PV5)
   v1.use('/users', authMiddleware, adminGuard, usersRoutes)
+  // auth-api:AUTH.E2.P5 (D-AU3): o veredito em lote do app — qualquer perfil logado (o que ele vê é o dele)
+  v1.use('/access', authMiddleware, verdictRoutes)
   app.use(API_PREFIX, v1)
   app.use((_req, res) => { res.status(404).json({ error: 'NOT_FOUND' }) })
   // Handler global de erros — origem: `setes-api/src/app.ts` (CÓPIA GÊMEA DE TRANSIÇÃO — morre no setes-api na janela, AUTH.E2.P7.T4).

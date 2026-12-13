@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { centralViewStatements } from '../access-views'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
@@ -88,11 +89,19 @@ beforeAll(async () => {
   }
   // a vw_user_link do sql/70, com o nome do banco trocado
   const sql70 = fs.readFileSync(VIEWS_SQL, 'utf8')
-  const start = sql70.indexOf('CREATE OR REPLACE SQL SECURITY DEFINER VIEW `setes_central`.`vw_user_link`')
-  if (start < 0) throw new Error('vw_user_link não achada no sql/70')
-  const view = sql70.slice(start, sql70.indexOf(';', start)).split('`setes_central`').join(`\`${CENTRAL}\``)
-  if (/setes_central/.test(view)) throw new Error('a view ainda cita setes_central')
-  await root.query(view)
+  // auth-api:AUTH.E2.P5: a `vw_interface_catalog` do sql/70 também (a base da `vw_interface_privilege`, que o boot passou a ler — D-AU36)
+  for (const v of ['vw_user_link', 'vw_interface_catalog']) {
+    const start = sql70.indexOf(`CREATE OR REPLACE SQL SECURITY DEFINER VIEW \`setes_central\`.\`${v}\``)
+    if (start < 0) throw new Error(`${v} não achada no sql/70`)
+    const view = sql70.slice(start, sql70.indexOf(';', start)).split('`setes_central`').join(`\`${CENTRAL}\``)
+    if (/setes_central/.test(view)) throw new Error('a view ainda cita setes_central')
+    await root.query(view)
+  }
+  // a etapa ADITIVA do texto da auth-api (só a `vw_interface_privilege`), sobre as tabelas de config/campo que ela lê
+  for (const t of ['tb_interface_has_config', 'tb_interface_has_field']) {
+    await root.query(`CREATE TABLE IF NOT EXISTS \`${CENTRAL}\`.\`${t}\` LIKE \`setes_central\`.\`${t}\``)
+  }
+  for (const s of centralViewStatements({ central: CENTRAL, stage: 'additive' })) await root.query(s)
   await runMigrations(cfg(AUTH))
 
   const now = '2026-11-15 10:00:00'

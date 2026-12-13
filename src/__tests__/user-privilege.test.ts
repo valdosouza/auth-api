@@ -12,6 +12,7 @@ jest.mock('../db/connection', () => ({ __esModule: true, default: { query: jest.
 jest.mock('../tenant-write/tenant-write.repository')
 jest.mock('../access-write/with-access-write', () => ({ ...jest.requireActual('../access-write/with-access-write'), withAccessWrite: jest.fn() }))
 
+import { tenantViewStatements } from '../access-views'
 import fs from 'fs'
 import path from 'path'
 import express, { NextFunction, Request, Response } from 'express'
@@ -55,7 +56,7 @@ function answer(sql: string, params: any[] = []): [unknown[], unknown[]] {
     const i = IFACES[params[0]]
     return [i ? [{ i18nKey: i.key, deleted: i.deleted ? 'S' : 'N' }] : [], []]
   }
-  if (/SELECT tb_privilege_id AS privilegeId FROM \S+\.tb_interface_has_privilege/.test(s)) return [(IFACES[params[0]]?.catalog ?? []).map(p => ({ privilegeId: p })), []]
+  if (/SELECT tb_privilege_id AS privilegeId FROM \S+\.vw_interface_privilege/.test(s)) return [(IFACES[params[0]]?.catalog ?? []).map(p => ({ privilegeId: p })), []]
   if (/FROM `(\w+)`\.tb_institution_has_interface ihi/.test(s)) {
     const schema = /FROM `(\w+)`\.tb_institution_has_interface/.exec(s)![1]
     const [user, inst, inst2, excluded] = params
@@ -193,7 +194,13 @@ describe('T3 (D-GE3) — a concessão é da institution ALVO (matriz e filial no
       ? (e.name === '__tests__' ? [] : walk(path.join(d, e.name))) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : [])
     const hits = walk(root).flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/`[^`]*tb_user_has_privilege[^`]*`/g)].map(x => [path.relative(root, f), x[0]]))
     expect(hits.length).toBeGreaterThan(0)
-    for (const [f, sql] of hits) expect([f, /uhp\.tb_institution_id = \?/.test(sql)]).toEqual([f, true])
+    // auth-api:AUTH.E2.P5: o TEXTO das views (`src/access-views/`, crases escapadas — o recorte por crase não o lê) é conferido renderizado:
+    // a `vw_user_access` amarra a concessão à institution do ALCANCE (a linha da 076)
+    for (const [f, sql] of hits.filter(([f]) => !f.startsWith(`access-views${path.sep}`))) {
+      expect([f, /uhp\.tb_institution_id = \?/.test(sql)]).toEqual([f, true])
+    }
+    const access = tenantViewStatements({ central: 'setes_central' }).join('\n')
+    expect(access).toContain('AND g.`tb_institution_id` = r.`tb_institution_id`')
   })
 })
 

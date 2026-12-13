@@ -29,6 +29,10 @@ GRANT ALL PRIVILEGES ON `auth\_api\_adv%`.* TO 'auth_api'@'%';
 --     DEFINER do aceite não vem; a escrita do vínculo segue por coluna no central e passa pelo FATO DA JANELA (`withAccessWrite`; o aceite
 --     do login lê o fato — D-AU31); o fechamento por linha é dos gatilhos de lista positiva do central (`ops/access-freeze-central.sql`).
 GRANT SELECT ON `setes_central`.`vw_user_link` TO 'auth_api'@'%';
+-- auth-api:AUTH.E2.P5 (D-AU29, D-AU36): o par que EXISTE, lido pela tela de permissões. O GRANT de objeto exige o objeto: esta linha só
+-- aplica DEPOIS da etapa aditiva do aplicador do central (`npx tsx scripts/access-views.ts --stage additive … --vai`) — no dev, junto
+-- do passeio da `AUTH.E2.P7.T5`, com o "vai"; na produção, antes do 1º boot (`DEPLOY.E1.P2.T7`).
+GRANT SELECT ON `setes_central`.`vw_interface_privilege` TO 'auth_api'@'%';
 GRANT SELECT (`id`, `nick_trade`, `name_company`) ON `setes_central`.`tb_entity` TO 'auth_api'@'%';
 -- auth-api:AUTH.E2.P4 (mudança 8): a licença resolve o schema do estabelecimento ALVO e lista os estabelecimentos (a porta delegada)
 GRANT SELECT (`id`, `schema_name`, `active`, `deleted`) ON `setes_central`.`tb_institution` TO 'auth_api'@'%';

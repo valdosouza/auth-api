@@ -9,6 +9,9 @@ import { central, centralDb } from '../db/central'
  */
 export const CENTRAL_READS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   vw_user_link:            ['tb_user_id', 'tb_institution_id', 'schema_name', 'password_set_at', 'profile', 'vendor'],
+  // auth-api:AUTH.E2.P5 (D-AU29, D-AU36): o par que EXISTE (registrado ou CONFIGURAR derivado) — a tela de permissões e a validação do salvar.
+  // A view nasce pela etapa ADITIVA do aplicador do central (`scripts/access-views.ts --stage additive`): sem ela a auth-api não sobe.
+  vw_interface_privilege:  ['tb_interface_id', 'interface_key', 'tb_privilege_id', 'privilege'],
   tb_entity:               ['id', 'nick_trade', 'name_company'],
   tb_institution:          ['id', 'schema_name', 'active', 'deleted'],
   tb_user:                 ['id', 'active', 'deleted', 'created_at'],
@@ -64,7 +67,7 @@ export async function assertCentralReadable(pool: Pick<Pool, 'query'>): Promise<
     } catch (err) {
       const e = err as { code?: unknown; errno?: unknown }
       throw new Error(`${centralDb()}.${table} ilegível (${String(e?.code ?? e?.errno ?? 'erro')}) — aplique o GRANT de leitura da auth-api `
-        + `(colunas: ${columns.join(', ')}) e o script sql/70 (vw_user_link) ANTES de subir`)
+        + `(colunas: ${columns.join(', ')}), o script sql/70 (vw_user_link) e a etapa aditiva das views (scripts/access-views.ts) ANTES de subir`)
     }
   }
   return `${centralDb()}: ${Object.keys(CENTRAL_READS).length} tabelas/views legíveis`
