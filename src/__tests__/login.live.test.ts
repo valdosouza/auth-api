@@ -18,6 +18,7 @@ import {
   waitForPendingPasswordResets, LOGIN_REFUSED_MESSAGE,
 } from '../login/auth.service'
 import { assertLoginReady } from '../login/readiness'
+import { CENTRAL_READS } from '../login/central-readiness'
 
 /**
  * auth-api:AUTH.E2.P3 — suíte AO VIVO do login, em DESCARTÁVEIS (nunca `setes_central` real nem `setes_*`):
@@ -81,7 +82,8 @@ beforeAll(async () => {
   root = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, dateStrings: true, charset: 'utf8mb4' })
   await root.query(`SET time_zone = '+00:00'`)
   await root.query(`CREATE DATABASE \`${CENTRAL}\` CHARACTER SET utf8mb4`)
-  for (const t of ['tb_user', 'tb_institution', 'tb_institution_has_user', 'tb_entity']) {
+  // toda tabela que a auth-api LÊ no central (a sonda do boot lê cada uma — CENTRAL_READS cresceu no AUTH.E2.P4); a view vem à parte
+  for (const t of Object.keys(CENTRAL_READS).filter(t => !t.startsWith('vw_'))) {
     await root.query(`CREATE TABLE \`${CENTRAL}\`.\`${t}\` LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
   }
   // a vw_user_link do sql/70, com o nome do banco trocado
@@ -94,8 +96,9 @@ beforeAll(async () => {
   await runMigrations(cfg(AUTH))
 
   const now = '2026-11-15 10:00:00'
-  await root.query(`INSERT INTO \`${CENTRAL}\`.tb_institution (id, schema_name, active, created_at, updated_at, deleted) VALUES
-    (1, 'setes_adv_setes', 'S', ?, ?, 'N'), (2, 'setes_adv_alpha', 'S', ?, ?, 'N')`, [now, now, now, now])
+  // `source_kind` (NOT NULL, CHECK W/D) entrou no `setes_central` do dev depois do P3 — a cópia LIKE o exige
+  await root.query(`INSERT INTO \`${CENTRAL}\`.tb_institution (id, schema_name, source_kind, active, created_at, updated_at, deleted) VALUES
+    (1, 'setes_adv_setes', 'W', 'S', ?, ?, 'N'), (2, 'setes_adv_alpha', 'W', 'S', ?, ?, 'N')`, [now, now, now, now])
   await root.query(`INSERT INTO \`${CENTRAL}\`.tb_entity (id, name_company, nick_trade, created_at, updated_at, deleted) VALUES
     (1, 'SETES', 'GESTAO COMPUTACIONAL SETES', ?, ?, 'N'), (2, 'ALPHA', 'Empresa Alpha', ?, ?, 'N')`, [now, now, now, now])
   for (const id of [1, 2, 3, 4, 5, 6, 7]) {
@@ -202,12 +205,19 @@ describe('POST /v1/login', () => {
     expect((await login(MAIL.legacy, PW.legacy)).status).toBe(200)   // a senha segue a mesma
   })
 
-  it('convite: com a senha do ADMIN (A) espera e avisa; com a do TITULAR (T) o login é o aceite', async () => {
+  it('convite: com a senha do ADMIN (A) espera e avisa; com a do TITULAR (T) o login é o aceite — só com o fato da janela (D-AU31)', async () => {
     const a = await login(MAIL.admin, PW.admin)
     expect(a.status).toBe(200)
     expect(a.body.pendingInvitesNeedOwnPassword).toBe(true)
     const pending = await one(`SELECT active, accepted_at FROM \`${CENTRAL}\`.tb_institution_has_user WHERE tb_user_id = 4 AND tb_institution_id = 2`)
     expect(pending).toEqual({ active: 'N', accepted_at: null })
+
+    // D-AU31 (auth-api:AUTH.E2.P4): SEM o fato da janela o login do titular entra nos vínculos que já tem e NÃO aceita — o convite segue
+    // pendente (só convite e nenhum vínculo vivo = a recusa neutra de "sem vínculo"); o ATO grava o fato e o login seguinte é o aceite
+    expect((await login(MAIL.invited, PW.invited)).status).toBe(401)
+    expect(await one(`SELECT active, accepted_at FROM \`${CENTRAL}\`.tb_institution_has_user WHERE tb_user_id = 5`))
+      .toEqual({ active: 'N', accepted_at: null })
+    await root.query(`UPDATE \`${AUTH}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, uma vez
 
     const t = await login(MAIL.invited, PW.invited)
     expect(t.status).toBe(200)

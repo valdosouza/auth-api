@@ -23,32 +23,46 @@ function sourcesCitingCentral(dir: string): string[] {
 const FILES = sourcesCitingCentral('src')
 const CENTRAL_REF = /\$\{(?:central\(\)|C)\}\.([a-z_]+)/g
 
-interface Use { file: string; table: string; column: string; kind: 'read' | 'write' }
+interface Use { file: string; table: string; column: string; kind: 'read' | 'insert' | 'update' }
 
+/** Os template literals que citam o central (a crase escapada `\`` conta como parte do texto). */
 function statements(src: string): string[] {
-  return [...src.matchAll(/`([^`]*\$\{(?:central\(\)|C)\}\.[^`]*)`/g)].map(m => m[1])
+  // os comentários saem antes: crase em comentário (`uq_…`) desemparelharia os literais
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  return [...code.matchAll(/`((?:\\[\s\S]|[^`\\])*)`/g)].map(m => m[1].replace(/\\`/g, ''))
+    .filter(t => /\$\{(?:central\(\)|C)\}\./.test(t))
 }
+
+const cols = (list: string) => list.split(',').map(c => c.replace(/`/g, '').trim()).filter(Boolean)
 
 function usesOf(file: string): Use[] {
   const out: Use[] = []
   for (const raw of statements(fs.readFileSync(path.join(ROOT, file), 'utf8'))) {
-    const sql = raw.replace(/'[^']*'/g, "''")
+    let sql = raw.replace(/'[^']*'/g, "''")
     const aliases = new Map<string, string>()   // alias → tabela central
     const tables: string[] = []
-    for (const m of sql.matchAll(/\$\{(?:central\(\)|C)\}\.([a-z_]+)(?:\s+([a-z_]+))?/g)) {
+    for (const m of sql.matchAll(/\$\{(?:central\(\)|C)\}\.([a-z_][a-z0-9_]*)(?:\s+([a-z_][a-z0-9_]*))?/g)) {
       tables.push(m[1])
       if (m[2] && !['where', 'set', 'on'].includes(m[2])) aliases.set(m[2], m[1])
     }
+    // auth-api:AUTH.E2.P4: o INSERT grava as colunas da sua lista; o ON DUPLICATE KEY UPDATE muda as do seu SET
+    const ins = /\bINSERT\s+INTO\s+\$\{(?:central\(\)|C)\}\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)/.exec(sql)
+    if (ins) {
+      for (const c of cols(ins[2])) out.push({ file, table: ins[1], column: c, kind: 'insert' })
+      const odku = /\bON DUPLICATE KEY UPDATE\b([\s\S]*)$/.exec(sql)?.[1] ?? ''
+      for (const m of odku.matchAll(/(?:^|,)\s*([a-z_][a-z0-9_]*)\s*=/g)) out.push({ file, table: ins[1], column: m[1], kind: 'update' })
+      sql = sql.replace(ins[0], ' ').replace(/\bVALUES\b[\s\S]*$/, ' ')
+      continue
+    }
     const setPart = /\bSET\b([\s\S]*?)\bWHERE\b/.exec(sql)?.[1] ?? ''
-    const written = [...setPart.matchAll(/(?:^|,)\s*(?:[a-z_]+\.)?([a-z_]+)\s*=/g)].map(m => m[1])
-    for (const c of written) out.push({ file, table: tables[0], column: c, kind: 'write' })
-    const body = sql.replace(/\$\{[^}]*\}\.[a-z_]+/g, ' ').replace(/\$\{[^}]*\}/g, ' ').replace(setPart ? /\bSET\b[\s\S]*?\bWHERE\b/ : /$^/, ' WHERE ')
+    const written = [...setPart.matchAll(/(?:^|,)\s*(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)\s*=/g)].map(m => m[1])
+    for (const c of written) out.push({ file, table: tables[0], column: c, kind: 'update' })
+    const body = sql.replace(/\$\{[^}]*\}\.[a-z_][a-z0-9_]*/g, ' ').replace(/\$\{[^}]*\}/g, ' ').replace(setPart ? /\bSET\b[\s\S]*?\bWHERE\b/ : /$^/, ' WHERE ')
     if (aliases.size) {
-      for (const m of body.matchAll(/\b([a-z_]+)\.([a-z_]+)\b/g)) {
+      for (const m of body.matchAll(/\b([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/g)) {
         const t = aliases.get(m[1])
         if (t) out.push({ file, table: t, column: m[2], kind: 'read' })
       }
-      // o que o SET lê (GREATEST(…, invited_at …)) num UPDATE com alias — não há hoje
     } else {
       const t = tables[0]
       const lowercase = [...body.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*\b/g)].map(m => m[0]).filter(w => /^[a-z_][a-z0-9_]*$/.test(w))
@@ -63,7 +77,9 @@ const uses = FILES.flatMap(usesOf)
 
 describe('cerca: o SQL do código ⊂ a lista do banco central', () => {
   it('a cerca acha o SQL central de cada arquivo que cita central() (nenhum SQL central fora de template literal)', () => {
-    expect(FILES.sort()).toEqual(['src/access/session.ts', 'src/login/auth.repository.ts', 'src/login/super-password-reset.ts'])
+    expect(FILES.sort()).toEqual(['src/access/session.ts', 'src/field-config/field-config.repository.ts', 'src/interface-config/index.ts',
+      'src/license/license.ts', 'src/link/invite.ts', 'src/link/link.repository.ts', 'src/list/support.ts', 'src/login/auth.repository.ts', 'src/login/super-password-reset.ts', 'src/registry/interfaces.ts',
+      'src/registry/privileges.ts', 'src/registry/registry.repository.ts', 'src/user-privilege/user-privilege.ts', 'src/users/users.repository.ts'])
     for (const f of FILES) expect(uses.some(u => u.file === f)).toBe(true)
     expect(new Set(uses.map(u => u.table)).size).toBeGreaterThanOrEqual(4)
   })
@@ -77,11 +93,17 @@ describe('cerca: o SQL do código ⊂ a lista do banco central', () => {
       .map(u => `${u.file}: ${u.table}.${u.column}`)
     expect([...new Set(outside)]).toEqual([])
   })
-  it('toda coluna central ESCRITA está em CENTRAL_WRITES', () => {
-    const outside = uses.filter(u => u.kind === 'write' && !(CENTRAL_WRITES[u.table] ?? []).includes(u.column))
-      .map(u => `${u.file}: ${u.table}.${u.column}`)
+  it('toda coluna central ESCRITA está em CENTRAL_WRITES (INSERT e UPDATE separados)', () => {
+    const outside = uses.filter(u => u.kind !== 'read' && !(CENTRAL_WRITES[u.table]?.[u.kind] ?? []).includes(u.column))
+      .map(u => `${u.file}: ${u.kind} ${u.table}.${u.column}`)
     expect([...new Set(outside)]).toEqual([])
-    expect(uses.some(u => u.kind === 'write' && u.table === 'tb_institution_has_user' && u.column === 'accepted_at')).toBe(true)
+    expect(uses.some(u => u.kind === 'update' && u.table === 'tb_institution_has_user' && u.column === 'accepted_at')).toBe(true)
+    expect(uses.some(u => u.kind === 'insert' && u.table === 'tb_interface_has_privilege' && u.column === 'tb_privilege_id')).toBe(true)
+  })
+  it('toda coluna de CENTRAL_WRITES é escrita por algum SQL (a lista não sobra)', () => {
+    const missing = Object.entries(CENTRAL_WRITES).flatMap(([t, w]) => (['insert', 'update'] as const)
+      .flatMap(k => w[k].filter(c => !uses.some(u => u.kind === k && u.table === t && u.column === c)).map(c => `${k} ${t}.${c}`)))
+    expect(missing).toEqual([])
   })
   it('nenhum SQL central cita a senha antiga', () => {
     expect(uses.filter(u => /^(password|activation_key|password_author_role)$/.test(u.column) && u.table === 'tb_user')).toEqual([])

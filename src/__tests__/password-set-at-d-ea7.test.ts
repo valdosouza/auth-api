@@ -75,7 +75,8 @@ describe('D-EA7 — o par (hash, T): quem grava a senha grava o instante junto',
     expect(writes.filter(w => w.sql.slice(1, -1) !== REHASH_SQL && !/\bpassword_set_at\b/.test(w.sql))
       .map(w => `${w.file}: ${w.sql.slice(0, 120)}`)).toEqual([])
     expect([...new Set(writes.filter(w => w.sql.slice(1, -1) !== REHASH_SQL).map(w => w.file))].sort()).toEqual(
-      ['login/auth.repository.ts', 'migration/credentials.ts'])
+      // auth-api:AUTH.E2.P4 (mudança 9): a credencial nascida pelo admin (`admitUser` e a 1ª senha A-PV23) — com o instante no MESMO INSERT
+      ['credential/credential.repository.ts', 'login/auth.repository.ts', 'migration/credentials.ts'])
   })
 
   it('o instante é o do relógio de quem assina o token, em UTC, ao segundo (nunca NOW() do banco)', () => {

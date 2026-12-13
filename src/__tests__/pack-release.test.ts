@@ -1,0 +1,233 @@
+/// <reference types="jest" />
+// auth-api:AUTH.E2.P4.T5, mudança 1 da ficha (`projetos/auth-api/SUBJECT/AUTH/ficha-auth-e2-p4-escritores-de-acesso.md` §6):
+//   (1) o PACOTE, sem `npm install` nem rede: `npm run build`; `npm pack --dry-run --json` lista só `package.json`, `README.md`,
+//       `dist/fields.js`, `dist/fields.d.ts`, `dist/fields/*` e `node_modules/setes-db/**`; o `.tgz` extraído numa pasta temporária como
+//       `node_modules/auth-api` responde o VETOR por `require('auth-api/fields')` e um `tsc` com `moduleResolution node10` acha os tipos;
+//   (2) o `scripts/pack-release.mjs` num repositório FALSO sem dependências (molde `fiscal-api src/__tests__/pack-release.test.ts`): recusa
+//       sem tag, com a cópia suja ou com a suíte falhando; não toca a pasta de onde roda (D-GP55: quem roda é a sessão do consumidor).
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import ts from 'typescript'
+import { execFileSync, spawnSync } from 'child_process'
+import { gunzipSync } from 'zlib'
+
+jest.setTimeout(300_000)
+
+const ROOT = path.resolve(__dirname, '..', '..')
+const SCRIPT = path.join(ROOT, 'scripts', 'pack-release.mjs')
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-api-pack-test-'))
+const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim()
+// no Windows o `npm` é um .cmd: só abre com `shell` (os argumentos daqui não têm espaço nem símbolo do shell)
+const npm = (cwd: string, ...a: string[]) =>
+  execFileSync('npm', a, { cwd, encoding: 'utf8', shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
+
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
+
+/** Os arquivos de um `.tgz` do `npm pack` (ustar), sem ferramenta externa; grava cada um sob [dest] sem o prefixo `package/`. */
+function extractTgz(tgz: Buffer, dest: string): string[] {
+  const tar = gunzipSync(tgz)
+  const names: string[] = []
+  let off = 0
+  while (off + 512 <= tar.length) {
+    const h = tar.subarray(off, off + 512)
+    const name = h.subarray(0, 100).toString('utf8').replace(/\0.*$/s, '')
+    if (name === '') break
+    const prefix = h.subarray(345, 500).toString('utf8').replace(/\0.*$/s, '')
+    const size = parseInt(h.subarray(124, 136).toString('utf8').replace(/\0.*$/s, '').trim() || '0', 8)
+    const type = String.fromCharCode(h[156] || 48)
+    const full = prefix ? `${prefix}/${name}` : name
+    if (type === '0' || type === '\0') {
+      const rel = full.replace(/^package\//, '')
+      if (rel.split('/').includes('..') || path.isAbsolute(rel)) throw new Error(`caminho fora do pacote: ${full}`)
+      names.push(rel)
+      const file = path.join(dest, rel)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, tar.subarray(off + 512, off + 512 + size))
+    }
+    off += 512 + Math.ceil(size / 512) * 512
+  }
+  return names
+}
+
+describe('T5 — o pacote `auth-api-0.2.0.tgz` (só o subpath `./fields`, com o `setes-db` dentro)', () => {
+  const ALLOWED = (f: string): boolean =>
+    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts'].includes(f) || /^dist\/fields\/[^/]+$/.test(f) || f.startsWith('node_modules/setes-db/')
+  let tgzFile = ''
+
+  beforeAll(() => {
+    npm(ROOT, 'run', 'build')
+    const packDir = path.join(tmp, 'pack')
+    fs.mkdirSync(packDir)
+    npm(ROOT, 'pack', '--pack-destination', path.relative(ROOT, packDir).replace(/\\/g, '/'))
+    tgzFile = path.join(packDir, 'auth-api-0.2.0.tgz')
+  })
+
+  it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, `contract/`', () => {
+    const [res] = JSON.parse(npm(ROOT, 'pack', '--dry-run', '--json')) as { name: string; version: string; files: { path: string }[]; bundled: string[] }[]
+    expect([res.name, res.version]).toEqual(['auth-api', '0.2.0'])
+    const files = res.files.map(f => f.path.replace(/\\/g, '/'))
+    expect(files.filter(f => !ALLOWED(f))).toEqual([])
+    for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts']) {
+      expect([must, files.includes(must)]).toEqual([must, true])
+    }
+    expect(files.some(f => f.startsWith('node_modules/setes-db/'))).toBe(true)
+    expect(res.bundled).toEqual(['setes-db'])
+  })
+
+  it('o `.tgz` extraído como `node_modules/auth-api` responde o VETOR por `require(\'auth-api/fields\')`', () => {
+    const consumer = path.join(tmp, 'consumidor')
+    const names = extractTgz(fs.readFileSync(tgzFile), path.join(consumer, 'node_modules', 'auth-api'))
+    expect(names.filter(f => !ALLOWED(f))).toEqual([])
+    fs.writeFileSync(path.join(consumer, 'package.json'), '{"name":"consumidor","private":true}\n')
+    const vectorFile = path.join(ROOT, 'contract', 'fields-vector.json')
+    // um processo node NOVO na pasta do consumidor: o `require` é o do Node, sem o carregador do jest
+    const probe = `
+      const v = require(${JSON.stringify(vectorFile)})
+      const f = require('auth-api/fields')
+      const out = {
+        keys: Object.keys(f).sort(),
+        message: f.CLIENT_REQUIRED_MESSAGE === v.clientRequiredMessage,
+        resolve: v.resolve.filter(c => JSON.stringify(f.resolveFields(c.catalog, c.adjustment)) !== JSON.stringify(c.out)).map(c => c.name),
+        missing: v.missing.filter(c => JSON.stringify(f.missingClientRequired(f.resolveFields(c.catalog, c.adjustment), c.values, c.payloadPaths, c.onlyFields))
+          !== JSON.stringify(c.out)).map(c => c.name),
+        camel: v.camel.filter(c => f.fieldNameToCamel(c.in) !== c.out).map(c => c.in),
+        main: (() => { try { require('auth-api'); return 'carregou' } catch (e) { return e.code } })(),
+      }
+      process.stdout.write(JSON.stringify(out))`
+    const r = spawnSync(process.execPath, ['-e', probe], { cwd: consumer, encoding: 'utf8' })
+    expect(r.stderr).toBe('')
+    expect(JSON.parse(r.stdout)).toEqual({
+      keys: ['CLIENT_REQUIRED_MESSAGE', 'fieldNameToCamel', 'missingClientRequired', 'resolveFields'],
+      message: true, resolve: [], missing: [], camel: [],
+      main: 'ERR_PACKAGE_PATH_NOT_EXPORTED', // `exports` sem "."
+    })
+  })
+
+  it('um `tsc` com `moduleResolution node10` (o do setes-api, que ignora `exports`) acha os tipos pelo `typesVersions`', () => {
+    const consumer = path.join(tmp, 'consumidor-ts')
+    extractTgz(fs.readFileSync(tgzFile), path.join(consumer, 'node_modules', 'auth-api'))
+    const entry = path.join(consumer, 'uso.ts')
+    fs.writeFileSync(entry, [
+      "import { resolveFields, missingClientRequired, CLIENT_REQUIRED_MESSAGE } from 'auth-api/fields'",
+      "import type { ResolvedField, FieldPathError } from 'auth-api/fields'",
+      "const r: ResolvedField[] = resolveFields([{ fieldName: 'a', tableName: null, kind: 'String', required: 'N' }], [])",
+      'const e: FieldPathError[] = missingClientRequired(r, {})',
+      'export const m: string = CLIENT_REQUIRED_MESSAGE + e.length',
+      // o tipo errado TEM de ser recusado: prova que os tipos vieram mesmo do pacote (e não `any`)
+      '',
+    ].join('\n'))
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10,
+      strict: true, noEmit: true, types: [], skipLibCheck: false,
+    }
+    const diag = (file: string) => ts.getPreEmitDiagnostics(ts.createProgram([file], options))
+      .map(d => ts.flattenDiagnosticMessageText(d.messageText, ' '))
+    expect(diag(entry)).toEqual([])
+    const wrong = path.join(consumer, 'errado.ts')
+    fs.writeFileSync(wrong, "import { fieldNameToCamel } from 'auth-api/fields'\nexport const n: number = fieldNameToCamel('a_b')\n")
+    expect(diag(wrong).some(m => /not assignable to type 'number'/.test(m))).toBe(true)
+  })
+})
+
+/** Repositório "auth-api" mínimo, sem dependências, com a tag `v<version>`; `prepare` opcional (para sujar a cópia no `npm pack`). */
+function fakeAuthApi(name: string, version: string, prepare?: string, test = 'node -e "0"'): string {
+  const repo = path.join(tmp, name)
+  fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true })
+  const pkg: Record<string, unknown> = { name: 'auth-api', version, private: true, files: ['index.js'] }
+  pkg.scripts = prepare ? { test, build: 'node -e "0"', prepare } : { test, build: 'node -e "0"' }
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
+  fs.writeFileSync(path.join(repo, 'package-lock.json'), JSON.stringify({
+    name: 'auth-api', version, lockfileVersion: 3, requires: true, packages: { '': { name: 'auth-api', version } },
+  }, null, 2) + '\n')
+  fs.writeFileSync(path.join(repo, 'index.js'), 'module.exports = 1\n')
+  fs.writeFileSync(path.join(repo, '.gitattributes'), '* text=auto eol=lf\n')
+  fs.copyFileSync(SCRIPT, path.join(repo, 'scripts', 'pack-release.mjs'))
+  git(repo, 'init', '-q')
+  git(repo, 'config', 'user.email', 'teste@local')
+  git(repo, 'config', 'user.name', 'teste')
+  git(repo, 'add', '.')
+  git(repo, 'commit', '-q', '-m', 'base')
+  git(repo, 'tag', '-a', `v${version}`, '-m', 'teste')
+  return repo
+}
+
+/** Roda o script do repositório falso a partir de [cwd] — por padrão, uma pasta de CONSUMIDOR, fora do repositório. */
+const pack = (repo: string, tag: string, out: string, cwd = fs.mkdtempSync(path.join(tmp, 'consumidor-'))) =>
+  spawnSync(process.execPath, [path.join(repo, 'scripts', 'pack-release.mjs'), tag, out], { cwd, encoding: 'utf8' })
+
+/** O estado do repositório que o script não pode mudar: HEAD, status, worktrees e refs. */
+const snapshot = (repo: string) => [git(repo, 'rev-parse', 'HEAD'), git(repo, 'status', '--porcelain', '--ignored'),
+  git(repo, 'worktree', 'list', '--porcelain'), git(repo, 'for-each-ref')]
+
+describe('T5 — scripts/pack-release.mjs (repositório falso, sem rede)', () => {
+  it('caminho feliz, rodado da pasta do CONSUMIDOR: grava o pacote com a integridade, não toca o repositório nem a pasta de onde roda', () => {
+    const repo = fakeAuthApi('ok', '0.2.0')
+    const before = snapshot(repo)
+    const consumer = fs.mkdtempSync(path.join(tmp, 'consumidor-ok-'))
+    const out = path.join(consumer, 'vendor')
+    const r = pack(repo, 'v0.2.0', out, consumer)
+    expect(r.status).toBe(0)
+    const res = JSON.parse(r.stdout)
+    expect(res.file).toBe(path.join(out, 'auth-api-0.2.0.tgz'))
+    expect(res.commit).toBe(git(repo, 'rev-parse', 'v0.2.0^{commit}'))
+    expect(res.integrity).toMatch(/^sha512-/)
+    expect(fs.existsSync(res.file)).toBe(true)
+    expect(fs.readdirSync(consumer)).toEqual(['vendor'])
+    expect(snapshot(repo)).toEqual(before)
+    // a 2ª execução recusa regravar (regra 17: número de pacote nunca reaproveitado)
+    const again = pack(repo, 'v0.2.0', out, consumer)
+    expect(again.status).toBe(1)
+    expect(again.stderr).toMatch(/nunca é regravado/)
+  })
+
+  it('a pasta do repositório com alteração não muda o pacote: ele sai da cópia NOVA da tag, e a alteração fica onde estava', () => {
+    const repo = fakeAuthApi('alterado', '0.2.0')
+    fs.writeFileSync(path.join(repo, 'index.js'), 'module.exports = 2\n')
+    const before = snapshot(repo)
+    const out = path.join(tmp, 'saida-alterado')
+    const r = pack(repo, 'v0.2.0', out)
+    expect(r.status).toBe(0)
+    const names = extractTgz(fs.readFileSync(path.join(out, 'auth-api-0.2.0.tgz')), path.join(tmp, 'x-alterado'))
+    expect(names.sort()).toEqual(['index.js', 'package.json'])
+    expect(fs.readFileSync(path.join(tmp, 'x-alterado', 'index.js'), 'utf8')).toBe('module.exports = 1\n')
+    expect(snapshot(repo)).toEqual(before)
+  })
+
+  it('[M2] build que suja a cópia: RECUSA e não deixa pacote na saída (nem cria a pasta de saída)', () => {
+    const repo = fakeAuthApi('sujo', '0.2.9', `node -e "require('fs').writeFileSync('lixo.txt','x')"`)
+    const out = path.join(tmp, 'saida-suja')
+    const r = pack(repo, 'v0.2.9', out)
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/sujou a cópia/)
+    expect(fs.existsSync(out)).toBe(false)
+  })
+
+  it('suíte VERMELHA no commit da tag: recusa, nada empacotado, nada criado', () => {
+    const repo = fakeAuthApi('vermelho', '0.2.0', undefined, 'node -e "process.exit(1)"')
+    const out = path.join(tmp, 'saida-vermelha')
+    const r = pack(repo, 'v0.2.0', out)
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/suíte da auth-api FALHOU/)
+    expect(fs.existsSync(out)).toBe(false)
+  })
+
+  it('tag com versão divergente do package.json: recusa', () => {
+    const repo = fakeAuthApi('divergente', '0.2.0')
+    git(repo, 'tag', '-a', 'v0.2.1', '-m', 'tag com versão divergente')
+    const r = pack(repo, 'v0.2.1', path.join(tmp, 'saida-divergente'))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/versão 0\.2\.0/)
+    expect(fs.existsSync(path.join(tmp, 'saida-divergente'))).toBe(false)
+  })
+
+  it('recusa sem tag, tag malformada e tag inexistente, antes de criar qualquer coisa', () => {
+    const repo = fakeAuthApi('tags', '0.2.0')
+    expect(pack(repo, '', path.join(tmp, 'x')).status).toBe(1)
+    for (const tag of ['0.2.0', 'v0.2', 'v0.2.0-', 'v0.2.0-RC', 'v0.2.0 ', 'v0.2.0;calc', 'v0.2.0-ne3', 'v00.2.0', 'v0.2.0-ne3.0']) {
+      expect([tag, pack(repo, tag, path.join(tmp, 'x')).status]).toEqual([tag, 1])
+    }
+    expect(pack(repo, 'v9.9.9', path.join(tmp, 'x')).stderr).toMatch(/não existe/)
+    expect(fs.existsSync(path.join(tmp, 'x'))).toBe(false)
+  })
+})

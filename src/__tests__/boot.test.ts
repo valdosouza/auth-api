@@ -100,15 +100,17 @@ describe('boot (ordem e falha alta)', () => {
       assertDbSession: async () => { order.push('session') },
       assertDatabase: async (p, db, files) => { order.push('database'); return assertAuthDatabase(p, db, files) },
       assertDomain: async () => { order.push('domain') },
+      assertCutover: async () => { order.push('cutover'); return 'ok' },
+      grantStructural: async () => { order.push('structural'); return 'ok' },
       ...over,
     }
   }
 
-  it('sobe na ordem migrations → pool → sessão → banco → domínio, na porta 3004', async () => {
+  it('sobe na ordem migrations → pool → sessão → banco → domínio → fato da janela → estruturais (T4), na porta 3004', async () => {
     const pool = fakePool({ db: 'auth_api', applied: allApplied })
     const d = deps(pool)
     const out = await boot(ENV, d)
-    expect(d.order).toEqual(['migrations', 'pool', 'session', 'database', 'domain'])
+    expect(d.order).toEqual(['migrations', 'pool', 'session', 'database', 'domain', 'cutover', 'structural'])
     expect(out.port).toBe(3004)
     expect(out.database).toBe('auth_api')
   })
@@ -131,6 +133,16 @@ describe('boot (ordem e falha alta)', () => {
   it('domínio da credencial sem guarda derruba o boot e fecha o pool (AUTH.E2.P2)', async () => {
     const pool = fakePool({ db: 'auth_api', applied: allApplied })
     await expect(boot(ENV, deps(pool, { assertDomain: async () => { throw new Error('O banco ACEITOU papel X') } }))).rejects.toThrow(/ACEITOU/)
+    expect(pool.ended).toBe(true)
+  })
+  it('erro de banco no passo das estruturais derruba o boot e fecha o pool (AUTH.E2.P4.T4)', async () => {
+    const pool = fakePool({ db: 'auth_api', applied: allApplied })
+    await expect(boot(ENV, deps(pool, { grantStructural: async () => { throw new Error('TENANT_SCHEMA_REFUSED') } }))).rejects.toThrow(/TENANT/)
+    expect(pool.ended).toBe(true)
+  })
+  it('fato da janela incompleto derruba o boot e fecha o pool (AUTH.E2.P4, mudança 2)', async () => {
+    const pool = fakePool({ db: 'auth_api', applied: allApplied })
+    await expect(boot(ENV, deps(pool, { assertCutover: async () => { throw new Error('Fato da janela incompleto') } }))).rejects.toThrow(/janela/)
     expect(pool.ended).toBe(true)
   })
 })

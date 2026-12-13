@@ -9,14 +9,47 @@ import { central, centralDb } from '../db/central'
  */
 export const CENTRAL_READS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   vw_user_link:            ['tb_user_id', 'tb_institution_id', 'schema_name', 'password_set_at', 'profile', 'vendor'],
-  tb_entity:               ['id', 'nick_trade'],
-  tb_user:                 ['id', 'active', 'deleted'],
+  tb_entity:               ['id', 'nick_trade', 'name_company'],
+  tb_institution:          ['id', 'schema_name', 'active', 'deleted'],
+  tb_user:                 ['id', 'active', 'deleted', 'created_at'],
+  // D-AU33 (mudança 9): só a amarra do ator virgem lê a cadeia de cadastro (o e-mail do grupo LOGIN)
+  tb_entity_has_mailing:   ['tb_entity_id', 'tb_mailing_id', 'tb_mailing_group_id', 'deleted'],
+  tb_mailing:              ['id', 'email', 'deleted'],
   tb_institution_has_user: ['tb_institution_id', 'tb_user_id', 'kind', 'active', 'deleted', 'invited_at', 'accepted_at', 'invite_withdrawn_at'],
+  // auth-api:AUTH.E2.P4 — o adaptador do motor de campos (mudança 5), a lista paginada (`page_size` e a zona) e o REGISTRO (mudança 6)
+  tb_interface:            ['id', 'group_default', 'i18n_key', 'description', 'kind', 'position', 'deleted'],
+  tb_interface_has_field:  ['tb_interface_id', 'field_name', 'table_name', 'kind', 'required', 'deleted'],
+  tb_interface_has_config: ['tb_interface_id', 'name', 'description', 'kind', 'options', 'default_content', 'scope', 'deleted'],
+  tb_interface_has_privilege: ['tb_interface_id', 'tb_privilege_id', 'active', 'deleted'],
+  tb_privilege:            ['id', 'description', 'deleted'],
 })
 
-/** A ÚNICA escrita em `setes_central`: o ACEITE do convite pelo login do titular (D-UC12/D-UC19). */
-export const CENTRAL_WRITES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  tb_institution_has_user: ['active', 'accepted_at', 'updated_at'],
+/** Uma escrita central por coluna: o que o `INSERT` grava e o que o `UPDATE` (inclusive o `ON DUPLICATE KEY UPDATE`) muda. */
+export interface CentralWrite { readonly insert: readonly string[]; readonly update: readonly string[] }
+
+/**
+ * As escritas em `setes_central` (auth-api:AUTH.E2.P4 — a fonte do GRANT de INSERT e UPDATE por coluna): o REGISTRO (as 3 tabelas) e o
+ * VÍNCULO. Nunca DELETE (soft delete), nunca `tb_user` (o ator é do setes-api). O aceite do convite pelo login (D-UC12/D-UC19) é o UPDATE
+ * do vínculo.
+ */
+export const CENTRAL_WRITES: Readonly<Record<string, CentralWrite>> = Object.freeze({
+  // mudança 9: o vínculo e o convite (D-AU4) — o aceite do login (D-UC12/D-UC19) usa só active/accepted_at/updated_at
+  tb_institution_has_user: {
+    insert: ['tb_institution_id', 'tb_user_id', 'kind', 'active', 'created_at', 'updated_at', 'deleted', 'tb_user_inviter_id', 'invited_at', 'accepted_at'],
+    update: ['kind', 'active', 'deleted', 'tb_user_inviter_id', 'invited_at', 'accepted_at', 'invite_withdrawn_at', 'updated_at'],
+  },
+  tb_privilege: {
+    insert: ['id', 'description', 'created_at', 'updated_at'],
+    update: ['description', 'deleted', 'updated_at'],
+  },
+  tb_interface: {
+    insert: ['id', 'group_default', 'i18n_key', 'description', 'kind', 'position', 'created_at', 'updated_at'],
+    update: ['group_default', 'i18n_key', 'description', 'kind', 'position', 'deleted', 'updated_at'],
+  },
+  tb_interface_has_privilege: {
+    insert: ['tb_interface_id', 'tb_privilege_id', 'active', 'created_at', 'updated_at', 'deleted'],
+    update: ['active', 'deleted', 'updated_at'],
+  },
 })
 
 /**

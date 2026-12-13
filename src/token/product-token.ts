@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { isTenantSchema } from '../db/tenant-schema'
 import { createPrivateKey, createPublicKey, KeyObject } from 'crypto'
 import jwt, { JwtHeader } from 'jsonwebtoken'
 import { HttpError, ErrorCodes } from '../http/errors'
@@ -26,7 +27,6 @@ export const CONTRACT_TEST_KID = 'auth-api-contract-test'
 const KID_RE = /^[A-Za-z0-9._-]{1,64}$/
 /** Produção pela MESMA regra do mailer (espaços e caixa normalizados — gates do P3: 'Production' não pode soltar o kid de teste). */
 const isProductionEnv = (env: NodeJS.ProcessEnv) => (env.NODE_ENV ?? '').trim().toLowerCase() === 'production'
-const SCHEMA_RE = /^setes_[a-z0-9_]+$/
 
 /** A identidade do token final (D-AU3). */
 export interface TokenIdentity {
@@ -158,7 +158,7 @@ export function verifyFinalTokenWithIat(token: string, opts: { clockTimestamp?: 
   const ok = p.scope === undefined
     && isPositiveInt(p.institutionId)
     && Number.isSafeInteger(p.userId) && (p.userId as number) >= 0
-    && typeof p.schemaName === 'string' && SCHEMA_RE.test(p.schemaName)
+    && isTenantSchema(p.schemaName)                                    // o validador ÚNICO (AUTH.E2.P4, mudança 3)
   if (!ok) throw unauthorized('Token inválido')
   if (!isPositiveInt(p.iat)) throw unauthorized('Token inválido')
   return {

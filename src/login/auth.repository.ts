@@ -11,6 +11,7 @@
 import { PoolConnection, ResultSetHeader } from 'mysql2/promise'
 import pool from '../db/connection'
 import { central } from '../db/central'
+import { readAccessWriteCutover } from '../access-write/with-access-write'
 import { isLockWaitSupported } from '../db/contention'
 import { passwordSetAt, PASSWORD_AUTHOR_OWNER, PASSWORD_AUTHOR_OPERATOR, PasswordAuthorRole } from '../credential/password'
 
@@ -152,9 +153,12 @@ export async function hasPendingInvites(conn: PoolConnection, userId: number): P
  * O ACEITE do convite pelo LOGIN do titular (CONV.E2.P3 — D-UC12, D-UC14, D-UC15, A-UC8; script central 75). Roda na transação do login,
  * DEPOIS da senha certa e da credencial ativa, com a credencial já travada e pela MESMA conexão. Cada aceite é um UPDATE pela PK com o filtro
  * do PENDENTE (um convite retirado no meio do caminho não é aceito; o write-once de `accepted_at` fica no filtro). O aceite fica SEMPRE
- * depois do convite (no mínimo 1 s). A ÚNICA escrita da auth-api em `setes_central`: `active`, `accepted_at`, `updated_at`.
+ * depois do convite (no mínimo 1 s). Só com o fato da janela gravado (D-AU31).
  */
 export async function acceptPendingInvites(conn: PoolConnection, userId: number): Promise<number[]> {
+  // D-AU31 (auth-api:AUTH.E2.P4): o aceite é escrita de acesso — lê o FATO DA JANELA travando, pela conexão da transação do login, antes do
+  // UPDATE; sem o fato não aceita nada e o login segue (o convite fica pendente). Sem exceção à PADROES §11 regra 10.
+  if (await readAccessWriteCutover(conn) === null) return []
   const C = central()
   const [rows] = await conn.query<any[]>(
     `SELECT tb_institution_id AS institutionId

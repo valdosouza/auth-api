@@ -1,0 +1,111 @@
+{
+  "_comment": "VETOR DE NOMES do schema de cliente (auth-api:AUTH.E2.P4, mudança 3; D-AU26). Lido pela sessão (src/access/session.ts), pelo token (src/token/product-token.ts), pelo validador (src/db/tenant-schema.ts) e, na mudança 7, pelas procedures (ops/tenant-writers.sql) — o mesmo aceite e a mesma recusa nos três. `production`: true = só a produção; false = só fora dela; ausente = os dois.",
+  "cases": [
+    {
+      "name": "setes_alpha",
+      "accept": true
+    },
+    {
+      "name": "setes_1",
+      "accept": true
+    },
+    {
+      "name": "setes_a_b_9",
+      "accept": true
+    },
+    {
+      "name": "setes_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "accept": true,
+      "note": "64 caracteres"
+    },
+    {
+      "name": "setes_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "accept": false,
+      "note": "65 caracteres"
+    },
+    {
+      "name": "setes_central",
+      "accept": false
+    },
+    {
+      "name": "setes_",
+      "accept": false
+    },
+    {
+      "name": "setes_alpha\n",
+      "accept": false,
+      "note": "quebra de linha final (o $ do PCRE)"
+    },
+    {
+      "name": "setes_\n",
+      "accept": false
+    },
+    {
+      "name": "setes_al`pha",
+      "accept": false,
+      "note": "crase"
+    },
+    {
+      "name": "setes_Alpha",
+      "accept": false,
+      "note": "maiúscula"
+    },
+    {
+      "name": "SETES_ALPHA",
+      "accept": false
+    },
+    {
+      "name": "setes_alpha;drop",
+      "accept": false
+    },
+    {
+      "name": "setes_al pha",
+      "accept": false
+    },
+    {
+      "name": "setes-alpha",
+      "accept": false
+    },
+    {
+      "name": "setes_alphá",
+      "accept": false
+    },
+    {
+      "name": "",
+      "accept": false
+    },
+    {
+      "name": "auth_api",
+      "accept": false
+    },
+    {
+      "name": "fiscal_api",
+      "accept": false
+    },
+    {
+      "name": "auth_api_adv_x",
+      "accept": false,
+      "production": true
+    },
+    {
+      "name": "auth_api_adv_x",
+      "accept": true,
+      "production": false
+    },
+    {
+      "name": "auth_api_adv",
+      "accept": true,
+      "production": false
+    },
+    {
+      "name": "auth_api_adv_x\n",
+      "accept": false,
+      "production": false
+    },
+    {
+      "name": "auth_api_advX",
+      "accept": false,
+      "production": false
+    }
+  ]
+}

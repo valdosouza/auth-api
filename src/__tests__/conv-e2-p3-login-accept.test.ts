@@ -82,6 +82,22 @@ describe('CONV.E2.P3 — o login é o aceite (T1)', () => {
     expect(JSON.stringify((logger.info as jest.Mock).mock.calls)).not.toContain('Convite aceito')
   })
 
+  it('D-AU31 (auth-api:AUTH.E2.P4): sem o fato da janela, login 200 e NENHUM aceite — o fato lido travando, nenhum UPDATE no vínculo', async () => {
+    const realAccept = jest.requireActual('../login/auth.repository').acceptPendingInvites
+    mockAccept.mockImplementation((conn: any, userId: number) => realAccept(conn, userId))
+    fakeConn.query.mockImplementation(async (sql: string) => {
+      if (/tb_access_write_cutover/.test(sql)) return [[{ cutover_at: null }], []]
+      throw new Error(`SQL inesperado sem o fato: ${sql}`)
+    })
+    mockInst.mockResolvedValue([link7])
+    const r = await login('pessoa@x.com', '12345')
+    expect(r.status).toBe('ok')
+    const sqls = fakeConn.query.mock.calls.map(c => String(c[0]))
+    expect(sqls).toEqual(['SELECT `cutover_at` FROM `tb_access_write_cutover` WHERE `id` = 1 LOCK IN SHARE MODE'])
+    expect(JSON.stringify((logger.info as jest.Mock).mock.calls)).not.toContain('Convite aceito')
+    fakeConn.query.mockReset()
+  })
+
   it('senha errada não aceita nada (a mesma 401)', async () => {
     await expect(login('pessoa@x.com', 'errada')).rejects.toMatchObject({ statusCode: 401 })
     expect(mockAccept).not.toHaveBeenCalled()

@@ -44,11 +44,12 @@ describe('banco auth_api (descartável) — criação e migrations', () => {
   it('o executor cria o banco e aplica a 001', async () => {
     const [before] = await root.query<any[]>('SHOW DATABASES LIKE ?', [DB_A])
     expect(before).toHaveLength(0)
-    expect(await runMigrations(cfg(DB_A))).toEqual(['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential'])
+    expect(await runMigrations(cfg(DB_A))).toEqual(['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover'])
     const [rows] = await root.query<any[]>(`SELECT project, version, name FROM \`${DB_A}\`.\`_migrations\` ORDER BY version`)
     expect(rows).toEqual([
       { project: 'auth-api', version: '001', name: 'auth_api_baseline' },
       { project: 'auth-api', version: '002', name: 'user_credential' },
+      { project: 'auth-api', version: '003', name: 'access_write_cutover' },
     ])
   })
 
@@ -58,9 +59,9 @@ describe('banco auth_api (descartável) — criação e migrations', () => {
 
   it('duas instâncias subindo juntas aplicam uma vez só (trava nomeada)', async () => {
     const [x, y] = await Promise.all([runMigrations(cfg(DB_B)), runMigrations(cfg(DB_B))])
-    expect([...x, ...y]).toEqual(['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential'])
+    expect([...x, ...y]).toEqual(['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover'])
     const [rows] = await root.query<any[]>(`SELECT COUNT(*) AS n FROM \`${DB_B}\`.\`_migrations\``)
-    expect(Number(rows[0].n)).toBe(2)
+    expect(Number(rows[0].n)).toBe(3)
   })
 
   it('banco na colação da casa (utf8mb4_unicode_ci)', async () => {

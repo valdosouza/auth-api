@@ -3,6 +3,7 @@
 import { HttpError, ErrorCodes } from '../http/errors'
 import { logger } from '../log'
 import { central } from '../db/central'
+import { isTenantSchema } from '../db/tenant-schema'
 import pool, { Queryable } from '../db/connection'
 import type { TokenIdentity } from '../token/product-token'
 
@@ -15,8 +16,6 @@ export interface LiveSession extends TokenIdentity {
   profile: AccessProfile
   vendor:  boolean
 }
-
-const SCHEMA_RE = /^setes_[a-z0-9_]+$/
 
 /** O `iat` (segundos de época) como o literal DATETIME UTC que `password_set_at` guarda (nunca `UNIX_TIMESTAMP` — depende do fuso da sessão). */
 export function iatAsUtcDatetime(iat: number): string {
@@ -34,7 +33,8 @@ export function iatAsUtcDatetime(iat: number): string {
  * credencial = sem sessão (todo token da auth-api nasceu de uma credencial). O P5 move o instante para a view (`vw_user_access`).
  */
 export async function sessionOf(q: Queryable, who: TokenIdentity, iat: number): Promise<LiveSession | null> {
-  if (!SCHEMA_RE.test(String(who.schemaName))) throw new Error(`schema inválido: ${who.schemaName}`)
+  // o validador ÚNICO do schema de cliente (auth-api:AUTH.E2.P4, mudança 3; D-AU26)
+  if (!isTenantSchema(who.schemaName)) throw new Error(`schema inválido: ${who.schemaName}`)
   const iatLiteral = iatAsUtcDatetime(iat)                              // iat inválido lança AQUI, antes do banco (nunca vira 503)
   let rows: unknown
   try {
