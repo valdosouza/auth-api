@@ -54,9 +54,13 @@ function extractTgz(tgz: Buffer, dest: string): string[] {
 // de nome que ele usa (`dist/db/central`, `config`, `tenant-schema`).
 const DB_FILES = ['central', 'config', 'tenant-schema'].flatMap(m => [`dist/db/${m}.js`, `dist/db/${m}.d.ts`])
 
-describe('T5/P5 — o pacote `auth-api-0.3.0.tgz` (os subpaths `./fields` e `./access-views`, com o `setes-db` dentro)', () => {
+// auth-api:AUTH.E2.P6 (mudança 8): a 0.4.0 traz a declaração do registro (D-AU38) — o ÚNICO arquivo de `contract/` no pacote,
+// `auth-api/registry-declaration.json` (o setes-api a lê no `AUTH.E7.P2.T7`).
+const DECLARATION = 'contract/registry-declaration.json'
+
+describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `./access-views`, a declaração do registro e o `setes-db` dentro)', () => {
   const ALLOWED = (f: string): boolean =>
-    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES].includes(f)
+    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES, DECLARATION].includes(f)
     || /^dist\/(fields|access-views)\/[^/]+$/.test(f) || f.startsWith('node_modules/setes-db/')
   let tgzFile = ''
 
@@ -65,16 +69,16 @@ describe('T5/P5 — o pacote `auth-api-0.3.0.tgz` (os subpaths `./fields` e `./a
     const packDir = path.join(tmp, 'pack')
     fs.mkdirSync(packDir)
     npm(ROOT, 'pack', '--pack-destination', path.relative(ROOT, packDir).replace(/\\/g, '/'))
-    tgzFile = path.join(packDir, 'auth-api-0.3.0.tgz')
+    tgzFile = path.join(packDir, 'auth-api-0.4.0.tgz')
   })
 
-  it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, `contract/`', () => {
+  it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, nem de `contract/` fora a declaração', () => {
     const [res] = JSON.parse(npm(ROOT, 'pack', '--dry-run', '--json')) as { name: string; version: string; files: { path: string }[]; bundled: string[] }[]
-    expect([res.name, res.version]).toEqual(['auth-api', '0.3.0'])
+    expect([res.name, res.version]).toEqual(['auth-api', '0.4.0'])
     const files = res.files.map(f => f.path.replace(/\\/g, '/'))
     expect(files.filter(f => !ALLOWED(f))).toEqual([])
     for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts',
-      'dist/access-views.js', 'dist/access-views.d.ts', 'dist/access-views/views.js', 'dist/access-views/text.js', ...DB_FILES]) {
+      'dist/access-views.js', 'dist/access-views.d.ts', 'dist/access-views/views.js', 'dist/access-views/text.js', ...DB_FILES, DECLARATION]) {
       expect([must, files.includes(must)]).toEqual([must, true])
     }
     expect(files.some(f => f.startsWith('node_modules/setes-db/'))).toBe(true)
@@ -105,6 +109,8 @@ describe('T5/P5 — o pacote `auth-api-0.3.0.tgz` (os subpaths `./fields` e `./a
           const t = av.tenantViewStatements({ central: 'setes_central' })
           return t.length === w.tenant.length && t.every((sql, i) => sql === w.tenant[i].sql)
         })(),
+        declaration: JSON.stringify(require('auth-api/registry-declaration.json')) ===
+          JSON.stringify(require(${JSON.stringify(path.join(ROOT, DECLARATION))})),
       }
       process.stdout.write(JSON.stringify(out))`
     const r = spawnSync(process.execPath, ['-e', probe], { cwd: consumer, encoding: 'utf8' })
@@ -114,6 +120,7 @@ describe('T5/P5 — o pacote `auth-api-0.3.0.tgz` (os subpaths `./fields` e `./a
       message: true, resolve: [], missing: [], camel: [],
       main: 'ERR_PACKAGE_PATH_NOT_EXPORTED', // `exports` sem "."
       views: true,                           // o `auth-api/access-views` do pacote dá o texto do vetor (o que o setes-api aplica)
+      declaration: true,                     // `auth-api/registry-declaration.json` é o arquivo de contrato do repositório (D-AU38)
     })
   })
 
@@ -140,6 +147,23 @@ describe('T5/P5 — o pacote `auth-api-0.3.0.tgz` (os subpaths `./fields` e `./a
     const wrong = path.join(consumer, 'errado.ts')
     fs.writeFileSync(wrong, "import { fieldNameToCamel } from 'auth-api/fields'\nexport const n: number = fieldNameToCamel('a_b')\n")
     expect(diag(wrong).some(m => /not assignable to type 'number'/.test(m))).toBe(true)
+  })
+
+  it('a declaração do registro se importa com `moduleResolution node10` + `resolveJsonModule` (o caminho do setes-api)', () => {
+    const consumer = path.join(tmp, 'consumidor-decl')
+    extractTgz(fs.readFileSync(tgzFile), path.join(consumer, 'node_modules', 'auth-api'))
+    const entry = path.join(consumer, 'decl.ts')
+    fs.writeFileSync(entry, [
+      "import declaration from 'auth-api/registry-declaration.json'",
+      'export const n: number = declaration.consumed.length + declaration.reserved.length + declaration.appRouteKeys.length',
+      '',
+    ].join('\n'))
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10,
+      strict: true, noEmit: true, types: [], esModuleInterop: true, resolveJsonModule: true,
+    }
+    const diag = ts.getPreEmitDiagnostics(ts.createProgram([entry], options)).map(d => ts.flattenDiagnosticMessageText(d.messageText, ' '))
+    expect(diag).toEqual([])
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "name": "auth-api",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Autoridade de acesso do ERP web (Gestão 2027) — porta 3004, /v1, banco próprio auth_api (D-AU1, D-AU4, D-AU7)",
   "exports": {
@@ -12,6 +12,7 @@
       "types": "./dist/access-views.d.ts",
       "default": "./dist/access-views.js"
     },
+    "./registry-declaration.json": "./contract/registry-declaration.json",
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -21,6 +22,9 @@
       ],
       "access-views": [
         "dist/access-views.d.ts"
+      ],
+      "registry-declaration.json": [
+        "contract/registry-declaration.json"
       ]
     }
   },
@@ -36,7 +40,8 @@
     "dist/db/config.js",
     "dist/db/config.d.ts",
     "dist/db/tenant-schema.js",
-    "dist/db/tenant-schema.d.ts"
+    "dist/db/tenant-schema.d.ts",
+    "contract/registry-declaration.json"
   ],
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -54,7 +59,9 @@
     "pack:release": "node scripts/pack-release.mjs",
     "contract:access-views": "tsx scripts/make-access-views-vector.ts",
     "contract:access": "tsx scripts/make-access-vector.ts",
-    "test:perf": "jest --runInBand -c jest.perf.config.js"
+    "test:perf": "jest --runInBand -c jest.perf.config.js",
+    "test:fence": "jest --runInBand -c jest.fence.config.js",
+    "contract:registry-declaration": "tsx scripts/make-registry-declaration.ts"
   },
   "dependencies": {
     "dotenv": "^16.3.1",

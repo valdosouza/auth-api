@@ -5,8 +5,9 @@
 // CÓPIA GÊMEA DE TRANSIÇÃO — morre no setes-api na janela (`setes-api:AUTH.E7.P2`).
 // Diferenças da cópia (auth-api:AUTH.E2.P4, mudança 4 da ficha):
 //   - a DECLARAÇÃO (o que o código opera — `consumedPrivileges()`, `RESERVED_PRIVILEGES` e `APP_INTERFACE_ROUTE_KEYS` no setes-api) é
-//     PARÂMETRO (`RegistryDeclaration`): a auth-api não lê o roteador nem o app do setes-api. Até o P6 não há fonte da declaração — o
-//     escritor do registro RECUSA (503 `REGISTRY_DECLARATION_MISSING`, `assertRegistryDeclaration`), nunca usa declaração vazia;
+//     PARÂMETRO (`RegistryDeclaration`): a auth-api não lê o roteador nem o app do setes-api. A fonte é o arquivo de contrato da
+//     auth-api (`contract/registry-declaration.json`, D-AU38 — AUTH.E2.P6); ausente ou vazia, o escritor do registro RECUSA (503
+//     `REGISTRY_DECLARATION_MISSING`, `assertRegistryDeclaration`);
 //   - D-AU29: sai de `requiredPairsOf` a regra "tem config/campo ⇒ CONFIGURAR" (o par vira derivado — `AUTH.E2.P5.T3`); o `configurable`
 //     segue congelando a CHAVE em `interfaceKeyUses`;
 //   - sem a conferência do boot (`privilegeCatalogProblems`) nem a fusão com o roteador: ficam no setes-api.
@@ -63,10 +64,14 @@ export const CONFIGURE_RULE_KEYS: readonly string[] = Object.freeze(['general-co
 
 /**
  * Quem consome: guarda/política do setes-api ('api'), guarda da API da NFS-e ('nfse' — ela lê o veredito pela view do schema do
- * cliente, D-F13/D-AU6), botão do setes-app ('app'). A cerca confere o conjunto EXATO. O rótulo é só o nome: o setes-api é PASSIVO e
- * nunca fala com a API fiscal (D-F4 — a cerca da F2a reprova URL/nome dela em literal do src/).
+ * cliente, D-F13/D-AU6), guarda da API da NF-e ('nfe' — auth-api:AUTH.E2.P6, D-AU38), botão do setes-app ('app'). A cerca confere o
+ * conjunto EXATO. O rótulo é só o nome: o setes-api é PASSIVO e nunca fala com a API fiscal (D-F4).
  */
-export type PrivilegeConsumer = 'api' | 'nfse' | 'app'
+export type PrivilegeConsumer = 'api' | 'nfse' | 'nfe' | 'app'
+export const PRIVILEGE_CONSUMERS: readonly PrivilegeConsumer[] = Object.freeze(['api', 'nfse', 'nfe', 'app'])
+
+/** As interfaces do RAMO do pedido (`OrderInterfaceKey` do núcleo) — cópia de `setes-api privilege-catalog.ts:68` @ 2f98087. */
+export const ORDER_BRANCH_INTERFACES = ['orders', 'service-orders', 'order-returns'] as const
 
 export interface ConsumedPrivilege {
   /** `tb_interface.i18n_key`. */
@@ -80,7 +85,15 @@ export interface ConsumedPrivilege {
    * grita por ele; se o par aparecer no catálogo, o boot avisa para tirar a marca.
    */
   absentBy?: string
+  /**
+   * Par DERIVADO (D-AU39 — o CONFIGURAR da engrenagem do app, que só aparece com config no catálogo): o código o opera (a cerca o
+   * confere), mas o registro NÃO o exige — quem o dá é a `vw_interface_privilege` (D-AU29). Só em CONFIGURAR, com o motivo.
+   */
+  derivedBy?: string
 }
+
+/** O par operado que o REGISTRO exige: nem ausente por decisão (`absentBy`, que não vale para botão) nem derivado (D-AU39). */
+export const registryRequires = (c: ConsumedPrivilege): boolean => !absentMarkHolds(c) && !c.derivedBy
 
 /**
  * Par REGISTRADO que nenhum código opera hoje e que uma DECISÃO manda manter (D-PV51: "salvo marca 'reservado' com motivo") — a mesma
@@ -148,11 +161,21 @@ export interface RegistryDeclaration {
   appRouteKeys: readonly string[]
 }
 
-/** Suposição marcada da ficha: até o P6 não há fonte da declaração — sem ela o escritor do registro recusa (503), nunca segue vazio. */
+/**
+ * Sem declaração, ou com ela VAZIA, o escritor do registro recusa (503) — nunca segue: declaração vazia deixaria o Super tirar do catálogo
+ * um par que o código opera (achado do P4). Vazia (auth-api:AUTH.E2.P6, suposição marcada da ficha, aprovada no "sim" do Valdo) = nenhum
+ * par operado OU nenhuma chave de rota do app; `reserved` vazio é legítimo. Quem prova que a declaração está COMPLETA é a cerca de
+ * igualdade (`npm run test:fence`), não esta guarda.
+ */
 export function assertRegistryDeclaration(decl: RegistryDeclaration | null | undefined): RegistryDeclaration {
   if (!decl) {
-    throw new HttpError(503, 'O registro de interfaces e privilégios ainda não tem a declaração do que o código opera (AUTH.E2.P6) — '
-      + 'a escrita fica recusada até lá', undefined, ErrorCodes.REGISTRY_DECLARATION_MISSING)
+    throw new HttpError(503, 'O registro de interfaces e privilégios não tem a declaração do que o código opera (D-AU38) — '
+      + 'a escrita fica recusada', undefined, ErrorCodes.REGISTRY_DECLARATION_MISSING)
+  }
+  if (!Array.isArray(decl.consumed) || decl.consumed.length === 0 || !Array.isArray(decl.appRouteKeys) || decl.appRouteKeys.length === 0
+    || !Array.isArray(decl.reserved)) {
+    throw new HttpError(503, 'A declaração do que o código opera está vazia (sem par operado ou sem chave de rota do app) — '
+      + 'a escrita do registro fica recusada', undefined, ErrorCodes.REGISTRY_DECLARATION_MISSING)
   }
   return decl
 }
@@ -189,7 +212,7 @@ export function requiredPairsOf(
     if (!out.some(r => r.privilege === privilege)) out.push({ privilegeId: PRIVILEGE_ID[privilege], privilege, by })
   }
   if (k !== null) {
-    for (const c of consumed) if (!absentMarkHolds(c) && canonicalKey(c.interface) === k) add(c.privilege, c.where)
+    for (const c of consumed) if (registryRequires(c) && canonicalKey(c.interface) === k) add(c.privilege, c.where)
   }
   if (rules.screen) add(MENU_PRIVILEGE, MENU_BY)
   // D-AU29 (auth-api:AUTH.E2.P4): SAIU "tem config/campo ⇒ CONFIGURAR" (o par passa a ser DERIVADO numa view — AUTH.E2.P5.T3); ficam os

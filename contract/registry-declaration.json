@@ -1,0 +1,1716 @@
+{
+  "$comment": "Declaração do que o código opera (D-AU38, auth-api:AUTH.E2.P6) — gerada por scripts/make-registry-declaration.ts; conferida contra o código do setes-api, da nfse-api, da nfe-api e do setes-app por `npm run test:fence`. Regra: D:\\Vault\\projetos\\auth-api\\SUBJECT\\OPERACAO\\skills\\interface-e-privilegios.md (D-AU37).",
+  "source": {
+    "setes-api": "2f9808785b26b57ad59d6b4556c97e4c78d154a6",
+    "nfe-api": "5b8b9bbfc003f309c462540e9fa8742739b86df4"
+  },
+  "consumed": [
+    {
+      "interface": "bank-accounts",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/bank-accounts"
+    },
+    {
+      "interface": "bank-accounts",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/bank-accounts/:id, PUT /api/bank-accounts/:id/channel, DELETE /api/bank-accounts/:id/channel, PUT /api/bank-accounts/:id/channel/secrets (+5)"
+    },
+    {
+      "interface": "bank-accounts",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/bank-accounts/:id"
+    },
+    {
+      "interface": "bank-accounts",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/bank-accounts, GET /api/bank-accounts/search-criteria, GET /api/bank-accounts/banks, GET /api/bank-accounts/:id (+2)"
+    },
+    {
+      "interface": "bank-accounts",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "bank-charge-agreements",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/bank-charge-agreements"
+    },
+    {
+      "interface": "bank-charge-agreements",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/bank-charge-agreements/:id"
+    },
+    {
+      "interface": "bank-charge-agreements",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/bank-charge-agreements/:id"
+    },
+    {
+      "interface": "bank-charge-agreements",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/bank-charge-agreements, GET /api/bank-charge-agreements/search-criteria, GET /api/bank-charge-agreements/bank-accounts, GET /api/bank-charge-agreements/:id"
+    },
+    {
+      "interface": "bank-charge-agreements",
+      "privilege": "DESCONTO",
+      "consumers": [
+        "api"
+      ],
+      "where": "política assertDiscountAliquot no POST/PUT da carteira (D-G36)"
+    },
+    {
+      "interface": "bank-charge-agreements",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: \"Emitir boleto\" (bank_slip_page) · guarda por roteador (D-PV2): POST /api/bank-slips"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "política do reaplicar a voz R = liquidação (bank-slips.reapply-policy — D-PV27) · \"Liquidar\"/\"Reaplicar\" (bank_slip_detail_view) · guarda por roteador (D-PV2): POST /api/bank-slips/:id/settle"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "IMPRIMIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: PDF do boleto (bank_slip_detail_view) · guarda por roteador (D-PV2): GET /api/bank-slips/:id/pdf"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/bank-slips, GET /api/bank-slips/search-criteria, GET /api/bank-slips/agreement-lookup, GET /api/bank-slips/agreements (+3)"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "CANCELAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "política do reaplicar a voz C/V = cancelamento (D-PV27) · \"Cancelar\"/\"Estornar\"/\"Reaplicar\" (bank_slip_detail_view) · guarda por roteador (D-PV2): POST /api/bank-slips/:id/cancel, POST /api/bank-slips/:id/reverse"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "TRANSMITIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: \"Registrar no banco\" (bank_slip_detail_view — D-PV40) · guarda por roteador (D-PV2): POST /api/bank-slips/:id/register, POST /api/bank-slips/:id/pay-sandbox"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "bank-slips",
+      "privilege": "CONSULTAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: consulta ao abrir, \"Atualizar com o banco\" e \"Consultar\" (bank_slip_page, bank_slip_detail_view — D-PV40) · guarda por roteador (D-PV2): POST /api/bank-slips/refresh, POST /api/bank-slips/:id/refresh"
+    },
+    {
+      "interface": "banks",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "banks",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "banks",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "banks",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "carriers",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/carriers"
+    },
+    {
+      "interface": "carriers",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/carriers/:id"
+    },
+    {
+      "interface": "carriers",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/carriers/:id"
+    },
+    {
+      "interface": "carriers",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/carriers, GET /api/carriers/search-criteria, GET /api/carriers/:id"
+    },
+    {
+      "interface": "carriers",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "cashier",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: abrir o caixa (cashier_page) · guarda por roteador (D-PV2): POST /api/cashier/open"
+    },
+    {
+      "interface": "cashier",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: sangria/transferência e fechar o caixa (cashier_page) · guarda por roteador (D-PV2): POST /api/cashier/:id/withdraw, POST /api/cashier/:id/close"
+    },
+    {
+      "interface": "cashier",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/cashier/current, GET /api/cashier/bank-accounts, GET /api/cashier/:id"
+    },
+    {
+      "interface": "categories",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · \"Novo\"/\"adicionar filho\" da árvore · guarda por roteador (D-PV2): POST /api/categories"
+    },
+    {
+      "interface": "categories",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/categories/:id"
+    },
+    {
+      "interface": "categories",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/categories/:id"
+    },
+    {
+      "interface": "categories",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/categories, GET /api/categories/:id"
+    },
+    {
+      "interface": "categories",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "cfop",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "cfop",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "cfop",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "cfop",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "checks",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: depositar/descontar/retornar/pagar/devolver (check_detail_view) · guarda por roteador (D-PV2): POST /api/checks/:id/deposit, POST /api/checks/:id/discount, POST /api/checks/:id/return-refund, POST /api/checks/:id/return-good (+2)"
+    },
+    {
+      "interface": "checks",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/checks, GET /api/checks/search-criteria, GET /api/checks/banks, GET /api/checks/bank-accounts (+3)"
+    },
+    {
+      "interface": "checks",
+      "privilege": "CANCELAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: estornar o cheque (check_detail_view) · guarda por roteador (D-PV2): POST /api/checks/:id/reverse"
+    },
+    {
+      "interface": "checks",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "cities",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "cities",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "cities",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "cities",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "collaborators",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/collaborators"
+    },
+    {
+      "interface": "collaborators",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/collaborators/:id"
+    },
+    {
+      "interface": "collaborators",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/collaborators/:id"
+    },
+    {
+      "interface": "collaborators",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/collaborators, GET /api/collaborators/search-criteria, GET /api/collaborators/:id"
+    },
+    {
+      "interface": "collaborators",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "contracts",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/contracts"
+    },
+    {
+      "interface": "contracts",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/contracts/:id"
+    },
+    {
+      "interface": "contracts",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/contracts/:id"
+    },
+    {
+      "interface": "contracts",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/contracts, GET /api/contracts/search-criteria, GET /api/contracts/customer-lookup, GET /api/contracts/payment-types (+2)"
+    },
+    {
+      "interface": "contracts",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "countries",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "countries",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "countries",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "countries",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "customers",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/customers"
+    },
+    {
+      "interface": "customers",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/customers/:id"
+    },
+    {
+      "interface": "customers",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/customers/:id"
+    },
+    {
+      "interface": "customers",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/customers/search-criteria, GET /api/customers/salesman-lookup, GET /api/customers/carrier-lookup, GET /api/customers (+1)"
+    },
+    {
+      "interface": "customers",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "establishment",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "financial-plans",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · \"Novo\"/\"adicionar filho\" da árvore · guarda por roteador (D-PV2): POST /api/financial-plans"
+    },
+    {
+      "interface": "financial-plans",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/financial-plans/:id"
+    },
+    {
+      "interface": "financial-plans",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/financial-plans/:id"
+    },
+    {
+      "interface": "financial-plans",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/financial-plans, GET /api/financial-plans/:id"
+    },
+    {
+      "interface": "financial-plans",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "general-configs",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/interface-configs, GET /api/interface-configs/search-criteria, GET /api/interface-configs/:id, PUT /api/interface-configs/:id/:name"
+    },
+    {
+      "interface": "institution-interfaces",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: marcar/desmarcar a interface do cliente (institution_interfaces_page — D-PV11/D-PV34) · guarda por roteador (D-PV2): PUT /api/institution-interfaces/:id/interfaces/:interfaceId"
+    },
+    {
+      "interface": "institution-interfaces",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/institution-interfaces, GET /api/institution-interfaces/:id"
+    },
+    {
+      "interface": "institution-interfaces",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "institutions",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: \"Novo\" da lista de estabelecimentos (fábrica — RegisterSearchPage)"
+    },
+    {
+      "interface": "institutions",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "interface-configs",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/interface-configs, GET /api/interface-configs/search-criteria, GET /api/interface-configs/:id, PUT /api/interface-configs/:id/:name"
+    },
+    {
+      "interface": "interface-fields",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/interface-fields, GET /api/interface-fields/search-criteria, GET /api/interface-fields/:id, PUT /api/interface-fields/:id/:fieldName"
+    },
+    {
+      "interface": "interfaces",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "interfaces",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "interfaces",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "interfaces",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "invoice-sequence-control",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/invoice-sequence-control"
+    },
+    {
+      "interface": "merchandise",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/merchandise"
+    },
+    {
+      "interface": "merchandise",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/merchandise/:id, PUT /api/merchandise/:id/trade-units"
+    },
+    {
+      "interface": "merchandise",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/merchandise/:id"
+    },
+    {
+      "interface": "merchandise",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/merchandise, GET /api/merchandise/search-criteria, GET /api/merchandise/categories, GET /api/merchandise/financial-plans (+7)"
+    },
+    {
+      "interface": "merchandise",
+      "privilege": "CATALOGAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): POST /api/merchandise/brands, POST /api/merchandise/measures, POST /api/merchandise/packages"
+    },
+    {
+      "interface": "merchandise",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "modules",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "modules",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "modules",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "modules",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): POST /api/order-returns"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: itens e edição da devolução (order_return_page — D-PV21) · guarda por roteador (D-PV2): PUT /api/order-returns/:id/items/:itemId, DELETE /api/order-returns/:id/items/:itemId"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: excluir a devolução aberta (order_return_page) · guarda por roteador (D-PV2): DELETE /api/order-returns/:id"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "FATURAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "POST /api/billing/validate, /invoice (guarda pelo RAMO do pedido (vw_order_interface)) · botão Faturar (order_return_page)"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/order-returns, GET /api/order-returns/search-criteria, GET /api/order-returns/customer-lookup, GET /api/order-returns/cfop-lookup (+1)"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "CANCELAR",
+      "consumers": [
+        "api",
+        "nfse",
+        "nfe"
+      ],
+      "where": "POST /api/billing/cancel, /cancel-waiver, GET /:orderId/cancel-plan · API fiscal do ramo: cancelar a NF-e de devolução (guarda pelo RAMO do pedido (vw_order_interface)) · API da NF-e: src/modules/invoices/invoices.routes.ts:86"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "TRANSMITIR",
+      "consumers": [
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "API fiscal do ramo: transmitir a NF-e de devolução (guarda pelo RAMO do pedido (vw_order_interface) — D-NE25) · \"Transmitir\" no fisco (order_return_page) · API da NF-e: src/modules/invoices/invoices.routes.ts:41, src/modules/invoices/invoices.routes.ts:56, src/modules/invoices/invoices.routes.ts:78, src/modules/operations/operations.routes.ts:19"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "order-returns",
+      "privilege": "CONSULTAR",
+      "consumers": [
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "API fiscal do ramo: consultar a NF-e de devolução (guarda pelo RAMO do pedido (vw_order_interface) — D-PV40) · \"Consultar\" no fisco (order_return_page) · API da NF-e: src/modules/invoices/invoices.routes.ts:49"
+    },
+    {
+      "interface": "orders",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: \"Novo pedido\" (order_page) · guarda por roteador (D-PV2): POST /api/orders"
+    },
+    {
+      "interface": "orders",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: itens, edição e negociação do pedido (order_page, order_negotiation_section — D-PV21) · guarda por roteador (D-PV2): POST /api/orders/:id/items, PUT /api/orders/:id/items/:itemId, DELETE /api/orders/:id/items/:itemId, PUT /api/orders/:id/negotiation"
+    },
+    {
+      "interface": "orders",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: excluir o pedido aberto (order_page) · guarda por roteador (D-PV2): DELETE /api/orders/:id"
+    },
+    {
+      "interface": "orders",
+      "privilege": "FATURAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "POST /api/billing/validate, /invoice (guarda pelo RAMO do pedido (vw_order_interface)) · botão \"Validar e Faturar\" (order_page)"
+    },
+    {
+      "interface": "orders",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/orders, GET /api/orders/search-criteria, GET /api/orders/customer-lookup, GET /api/orders/salesman-lookup (+7)"
+    },
+    {
+      "interface": "orders",
+      "privilege": "CANCELAR",
+      "consumers": [
+        "api",
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "POST /api/billing/cancel, /cancel-waiver, GET /:orderId/cancel-plan · API da NFS-e: reconferir/cancelar (guarda pelo RAMO do pedido (vw_order_interface)) · botão \"Cancelar nota\" (order_page) · API da NF-e: src/modules/invoices/invoices.routes.ts:86"
+    },
+    {
+      "interface": "orders",
+      "privilege": "TRANSMITIR",
+      "consumers": [
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "API da NFS-e: transmitir a nota (guarda pelo RAMO do pedido (vw_order_interface)) · \"Transmitir\" no fisco (order_page) · API da NF-e: src/modules/invoices/invoices.routes.ts:41, src/modules/invoices/invoices.routes.ts:56, src/modules/invoices/invoices.routes.ts:78, src/modules/operations/operations.routes.ts:19"
+    },
+    {
+      "interface": "orders",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "orders",
+      "privilege": "CONSULTAR",
+      "consumers": [
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "API da NFS-e: atualizar a nota no fisco e a passada do rodízio (guarda pelo RAMO do pedido (vw_order_interface) — D-PV40) · \"Consultar\" no fisco (order_page) · API da NF-e: src/modules/invoices/invoices.routes.ts:49"
+    },
+    {
+      "interface": "partnerships",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): PUT /api/customers/:id/partnership"
+    },
+    {
+      "interface": "partnerships",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/customers/collaborator-lookup, GET /api/customers/:id/partnership"
+    },
+    {
+      "interface": "payment-types",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/payment-types"
+    },
+    {
+      "interface": "payment-types",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/payment-types/:id"
+    },
+    {
+      "interface": "payment-types",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/payment-types/:id"
+    },
+    {
+      "interface": "payment-types",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/payment-types, GET /api/payment-types/search-criteria, GET /api/payment-types/catalog, GET /api/payment-types/financial-plans"
+    },
+    {
+      "interface": "payment-types",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "price-lists",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/price-lists"
+    },
+    {
+      "interface": "price-lists",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/price-lists/:id"
+    },
+    {
+      "interface": "price-lists",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/price-lists/:id"
+    },
+    {
+      "interface": "price-lists",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/price-lists, GET /api/price-lists/search-criteria, GET /api/price-lists/:id"
+    },
+    {
+      "interface": "price-lists",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "privileges",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "privileges",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "privileges",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "privileges",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "providers",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/providers"
+    },
+    {
+      "interface": "providers",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/providers/:id"
+    },
+    {
+      "interface": "providers",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/providers/:id"
+    },
+    {
+      "interface": "providers",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/providers, GET /api/providers/search-criteria, GET /api/providers/:id"
+    },
+    {
+      "interface": "providers",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "salesmen",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/salesmen"
+    },
+    {
+      "interface": "salesmen",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/salesmen/:id"
+    },
+    {
+      "interface": "salesmen",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/salesmen/:id"
+    },
+    {
+      "interface": "salesmen",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/salesmen, GET /api/salesmen/search-criteria, GET /api/salesmen/collaborator-lookup, GET /api/salesmen/:id"
+    },
+    {
+      "interface": "salesmen",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "service-list",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "service-list",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "service-list",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "service-list",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: \"Nova OS\" (service_order_page) · guarda por roteador (D-PV2): POST /api/service-orders"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: itens e edição da OS (service_order_page — D-PV21) · guarda por roteador (D-PV2): POST /api/service-orders/:id/items, PUT /api/service-orders/:id/items/:itemId, DELETE /api/service-orders/:id/items/:itemId"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: excluir a OS aberta (service_order_page) · guarda por roteador (D-PV2): DELETE /api/service-orders/:id"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "FATURAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "POST /api/billing/validate, /invoice (guarda pelo RAMO do pedido (vw_order_interface)) · botões Faturar / Faturar em lote / rotina mensal (service_order_page) · guarda por roteador (D-PV2): POST /api/service-orders/monthly-run, POST /api/service-orders/:id/invoice, POST /api/service-orders/batch-invoice"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/service-orders, GET /api/service-orders/expiration-suggestion, GET /api/service-orders/search-criteria, GET /api/service-orders/customer-lookup (+3)"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "CANCELAR",
+      "consumers": [
+        "api",
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "POST /api/billing/cancel… · API da NFS-e: reconferir/cancelar (guarda pelo RAMO do pedido (vw_order_interface)) · \"Cancelar nota\" (service_order_page, service_order_fiscal_section) · API da NF-e: src/modules/invoices/invoices.routes.ts:86"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "TRANSMITIR",
+      "consumers": [
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "API da NFS-e: transmitir (guarda pelo RAMO do pedido (vw_order_interface)) · \"Transmitir\" no fisco (service_order_page, service_order_fiscal_section) · API da NF-e: src/modules/invoices/invoices.routes.ts:41, src/modules/invoices/invoices.routes.ts:56, src/modules/invoices/invoices.routes.ts:78"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "service-orders",
+      "privilege": "CONSULTAR",
+      "consumers": [
+        "nfse",
+        "nfe",
+        "app"
+      ],
+      "where": "API da NFS-e: atualizar a nota e a passada do rodízio (guarda pelo RAMO do pedido (vw_order_interface) — D-PV40) · \"Consultar\" no fisco (service_order_fiscal_section) · API da NF-e: src/modules/invoices/invoices.routes.ts:49"
+    },
+    {
+      "interface": "service-tax-rules",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/service-tax-rules"
+    },
+    {
+      "interface": "service-tax-rules",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/service-tax-rules/:id"
+    },
+    {
+      "interface": "service-tax-rules",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/service-tax-rules/:id"
+    },
+    {
+      "interface": "service-tax-rules",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/service-tax-rules, GET /api/service-tax-rules/search-criteria, GET /api/service-tax-rules/cities, GET /api/service-tax-rules/service-list (+2)"
+    },
+    {
+      "interface": "service-tax-rules",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "services",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/services"
+    },
+    {
+      "interface": "services",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/services/:id, PUT /api/services/:id/tax-rule, PUT /api/services/:id/ibscbs"
+    },
+    {
+      "interface": "services",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/services/:id"
+    },
+    {
+      "interface": "services",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/services, GET /api/services/search-criteria, GET /api/services/categories, GET /api/services/financial-plans (+6)"
+    },
+    {
+      "interface": "services",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "settlement-rules",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/settlement-rules"
+    },
+    {
+      "interface": "settlement-rules",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/settlement-rules/:id"
+    },
+    {
+      "interface": "settlement-rules",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/settlement-rules/:id"
+    },
+    {
+      "interface": "settlement-rules",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/settlement-rules, GET /api/settlement-rules/search-criteria, GET /api/settlement-rules/payment-types, GET /api/settlement-rules/bank-accounts (+1)"
+    },
+    {
+      "interface": "settlement-rules",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "settlements",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: baixar os títulos selecionados (settlement_page) · guarda por roteador (D-PV2): POST /api/settlements"
+    },
+    {
+      "interface": "settlements",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: ícone ⇄ \"trocar a cobrança\" da linha (settlement_page) — o C1 · guarda por roteador (D-PV2): PUT /api/settlements/bills/:orderId/:parcel/charge"
+    },
+    {
+      "interface": "settlements",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: estornar a baixa (settlement_page) · guarda por roteador (D-PV2): POST /api/settlements/reversal"
+    },
+    {
+      "interface": "settlements",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/settlements/bills, GET /api/settlements/bills/search-criteria, GET /api/settlements/bills/entity-lookup, GET /api/settlements/bills/payment-types-lookup (+5)"
+    },
+    {
+      "interface": "settlements",
+      "privilege": "DESCONTO",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "política assertDiscountPolicy na baixa (D-G32) · campo de desconto (settlement_page)"
+    },
+    {
+      "interface": "settlements",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "states",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "states",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "states",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "states",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "tax-rules",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): POST /api/tax-rules"
+    },
+    {
+      "interface": "tax-rules",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): PUT /api/tax-rules/:id"
+    },
+    {
+      "interface": "tax-rules",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api",
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR) · guarda por roteador (D-PV2): DELETE /api/tax-rules/:id"
+    },
+    {
+      "interface": "tax-rules",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/tax-rules, GET /api/tax-rules/search-criteria, GET /api/tax-rules/products, GET /api/tax-rules/states (+3)"
+    },
+    {
+      "interface": "tax-rules",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    },
+    {
+      "interface": "taxes-ibscbs",
+      "privilege": "INSERIR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): POST /api/taxes-ibscbs"
+    },
+    {
+      "interface": "taxes-ibscbs",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): PUT /api/taxes-ibscbs/:id"
+    },
+    {
+      "interface": "taxes-ibscbs",
+      "privilege": "EXCLUIR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): DELETE /api/taxes-ibscbs/:id"
+    },
+    {
+      "interface": "taxes-ibscbs",
+      "privilege": "VISUALIZAR",
+      "consumers": [
+        "api"
+      ],
+      "where": "guarda por roteador (D-PV2): GET /api/taxes-ibscbs, GET /api/taxes-ibscbs/search-criteria, GET /api/taxes-ibscbs/:id"
+    },
+    {
+      "interface": "users",
+      "privilege": "INSERIR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "users",
+      "privilege": "ALTERAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: fábrica de cadastros (CrudPrivileges — \"Novo\"/salvar o novo = INSERIR, salvar a edição = ALTERAR, excluir = EXCLUIR)"
+    },
+    {
+      "interface": "users",
+      "privilege": "CONFIGURAR",
+      "consumers": [
+        "app"
+      ],
+      "where": "app: engrenagem da tela (RegisterConfigButton — só aparece com configs no catálogo; D-PV25)",
+      "derivedBy": "D-AU39: o CONFIGURAR da engrenagem do app só aparece com config no catálogo — par derivado (D-AU29, vw_interface_privilege); o registro não o exige"
+    }
+  ],
+  "reserved": [
+    {
+      "interface": "institutions",
+      "privilege": "ALTERAR",
+      "reason": "D-PV3/A-PV3 (Valdo 2026-10-18): as telas do Super têm o CRUD no catálogo — servem aos botões do super e ao dia em que a tela for vendida/delegada; em institutions, emitir a chave do sync = ALTERAR. A ficha do Estabelecimento não pergunta o verbo (superGuard) — a fábrica só dá o \"Novo\" da lista"
+    },
+    {
+      "interface": "institutions",
+      "privilege": "EXCLUIR",
+      "reason": "D-PV3/A-PV3 (Valdo 2026-10-18): o CRUD das telas do Super fica no catálogo para os botões do super e a futura delegação — a ficha do Estabelecimento não pergunta o verbo (superGuard)"
+    }
+  ],
+  "appRouteKeys": [
+    "bank-accounts",
+    "bank-charge-agreements",
+    "bank-slips",
+    "banks",
+    "carriers",
+    "cashier",
+    "categories",
+    "cfop",
+    "checks",
+    "cities",
+    "collaborators",
+    "contracts",
+    "countries",
+    "customers",
+    "establishment",
+    "financial-plans",
+    "institution-interfaces",
+    "institutions",
+    "interface-configs",
+    "interface-fields",
+    "interfaces",
+    "invoice-sequence-control",
+    "merchandise",
+    "modules",
+    "order-returns",
+    "orders",
+    "payment-types",
+    "price-lists",
+    "privileges",
+    "providers",
+    "salesmen",
+    "service-list",
+    "service-orders",
+    "service-tax-rules",
+    "services",
+    "settlement-rules",
+    "settlements",
+    "states",
+    "tax-rules",
+    "users"
+  ]
+}

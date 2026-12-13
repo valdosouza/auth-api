@@ -79,7 +79,7 @@ describe('cerca: o SQL do código ⊂ a lista do banco central', () => {
   it('a cerca acha o SQL central de cada arquivo que cita central() (nenhum SQL central fora de template literal)', () => {
     expect(FILES.sort()).toEqual(['src/access/session.ts', 'src/field-config/field-config.repository.ts', 'src/interface-config/index.ts',
       'src/license/license.ts', 'src/link/invite.ts', 'src/link/link.repository.ts', 'src/list/support.ts', 'src/login/auth.repository.ts', 'src/login/super-password-reset.ts', 'src/registry/interfaces.ts',
-      'src/registry/privileges.ts', 'src/registry/registry.repository.ts', 'src/user-privilege/user-privilege.ts', 'src/users/users.repository.ts'])
+      'src/registry/privileges.ts', 'src/registry/registry-catalog.ts', 'src/registry/registry.repository.ts', 'src/user-privilege/user-privilege.ts', 'src/users/users.repository.ts'])
     for (const f of FILES) expect(uses.some(u => u.file === f)).toBe(true)
     expect(new Set(uses.map(u => u.table)).size).toBeGreaterThanOrEqual(4)
   })

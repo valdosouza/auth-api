@@ -86,7 +86,10 @@ beforeEach(() => {
 })
 afterAll(() => setRegistryDeclaration(null))
 
-describe('sem declaração (até o P6): 503 antes de qualquer leitura ou escrita', () => {
+// declaração VAZIA (sem par operado nem chave de rota) = 503 — AUTH.E2.P6 (o `null` passa a voltar ao arquivo de contrato)
+const EMPTY_DECLARATION = { consumed: [], reserved: [], appRouteKeys: [] }
+
+describe('declaração vazia: 503 antes de qualquer leitura ou escrita', () => {
   it.each([
     ['createInterface', () => createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])],
     ['editInterface', () => editInterface(21, { description: 'x', i18nKey: 'settlements' }, [1, 2, 3, 6, 8])],
@@ -95,10 +98,16 @@ describe('sem declaração (até o P6): 503 antes de qualquer leitura ou escrita
     ['editPrivilege', () => editPrivilege(13, 'ARQUIVO')],
     ['removePrivilege', () => removePrivilege(13)],
   ])('%s', async (_n, run) => {
-    setRegistryDeclaration(null)
+    setRegistryDeclaration(EMPTY_DECLARATION)
     await expect(run()).rejects.toMatchObject({ statusCode: 503, code: 'REGISTRY_DECLARATION_MISSING' })
     expect(withAccessWrite).not.toHaveBeenCalled()
     expect(conn.query).not.toHaveBeenCalled()
+  })
+
+  it('sem injeção, o escritor lê o arquivo de contrato (D-AU38) e escreve — não é 503', async () => {
+    setRegistryDeclaration(null)
+    await expect(createPrivilege('APROVAR')).resolves.toEqual({ id: 15 })
+    expect(withAccessWrite).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -214,10 +223,10 @@ describe('as rotas: o motor de campos antes da escrita; o envelope da casa', () 
     expect(assertClientRequired).toHaveBeenCalledWith(SUPER, 'interfaces', expect.objectContaining({ i18nKey: 'gift-cards' }))
   })
 
-  it('POST /v1/privileges grava e responde 201; sem declaração, 503', async () => {
+  it('POST /v1/privileges grava e responde 201; com a declaração vazia, 503', async () => {
     const ok = await request(app).post('/v1/privileges').send({ description: 'APROVAR' })
     expect([ok.status, ok.body]).toEqual([201, { ok: true, data: { id: 15 } }])
-    setRegistryDeclaration(null)
+    setRegistryDeclaration(EMPTY_DECLARATION)
     const no = await request(app).put('/v1/privileges/13').send({ description: 'X' })
     expect([no.status, no.body.code]).toEqual([503, 'REGISTRY_DECLARATION_MISSING'])
   })

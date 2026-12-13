@@ -187,12 +187,20 @@ describe('D-AU29 e a suposição marcada da ficha', () => {
     expect(interfaceCatalogViolations(withConfig, { ...withConfig, privilegeIds: [6] }, D)).toEqual([])
     expect(requiredPairsOf('legacy-report', { screen: true }, D).map(p => p.privilege)).toEqual(['VISUALIZAR'])
   })
-  it('sem declaração (até o P6): 503 REGISTRY_DECLARATION_MISSING, nunca declaração vazia', () => {
-    for (const none of [null, undefined]) {
+  it('sem declaração ou com ela VAZIA: 503 REGISTRY_DECLARATION_MISSING (achado do P4; AUTH.E2.P6)', () => {
+    const empty = [
+      { consumed: [], reserved: [], appRouteKeys: [] },
+      { ...D, consumed: [] },
+      { ...D, appRouteKeys: [] },
+      { consumed: D.consumed, appRouteKeys: D.appRouteKeys } as unknown as RegistryDeclaration,
+    ]
+    for (const none of [null, undefined, ...empty]) {
       let err: HttpError | null = null
       try { assertRegistryDeclaration(none) } catch (e) { err = e as HttpError }
       expect([err?.statusCode, err?.code]).toEqual([503, 'REGISTRY_DECLARATION_MISSING'])
     }
     expect(assertRegistryDeclaration(D)).toBe(D)
+    const noReserved = { ...D, reserved: [] }
+    expect(assertRegistryDeclaration(noReserved)).toBe(noReserved)                                     // reservado vazio é legítimo
   })
 })
