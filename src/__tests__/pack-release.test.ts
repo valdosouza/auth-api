@@ -57,6 +57,9 @@ const DB_FILES = ['central', 'config', 'tenant-schema'].flatMap(m => [`dist/db/$
 // auth-api:AUTH.E2.P6 (mudança 8): a 0.4.0 traz a declaração do registro (D-AU38) — o ÚNICO arquivo de `contract/` no pacote,
 // `auth-api/registry-declaration.json` (o setes-api a lê no `AUTH.E7.P2.T7`).
 const DECLARATION = 'contract/registry-declaration.json'
+// auth-api:AUTH.E2.P10 (D-AU41, D-AU35): a 0.6.0 traz também o vetor das views, `auth-api/access-views-vector.json` (subpath pelo molde do
+// da declaração) — o setes-api confere o `information_schema.VIEWS` de cada schema contra ele (`setes-api:AUTH.E7.P2.T6`).
+const VIEWS_VECTOR = 'contract/access-views-vector.json'
 
 // auth-api:AUTH.E2.P9 (mudança 4 da ficha `D:\Vault\projetos\auth-api\SUBJECT\AUTH\ficha-auth-e2-p9-access-na-auth-api.md`): a 0.5.0
 // traz o 3º subpath, `./access` (a biblioteca que era `fiscal-api/access`, D-AU40), com o envelope do erro que ela usa — arquivo a arquivo,
@@ -66,10 +69,10 @@ const ACCESS_FILES = ['dist/access.js', 'dist/access.d.ts', 'dist/access/access.
 const RUNNER = path.join(ROOT, 'scripts', 'access-library-runner.cjs')
 const LIBRARY_VECTOR = path.join(ROOT, 'contract', 'access-library-vector.json')
 
-describe('T5/P5/P6/P9 — o pacote `auth-api-0.5.0.tgz` (os subpaths `./fields`, `./access-views` e `./access`, a declaração do registro e o `setes-db` dentro)', () => {
+describe('T5/P5/P6/P9/P10 — o pacote `auth-api-0.6.0.tgz` (os subpaths `./fields`, `./access-views` e `./access`, a declaração do registro, o vetor das views e o `setes-db` dentro)', () => {
   const ALLOWED = (f: string): boolean =>
     ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES, ...ACCESS_FILES,
-      DECLARATION].includes(f)
+      DECLARATION, VIEWS_VECTOR].includes(f)
     || /^dist\/(fields|access-views)\/[^/]+$/.test(f) || f.startsWith('node_modules/setes-db/')
   let tgzFile = ''
 
@@ -78,17 +81,17 @@ describe('T5/P5/P6/P9 — o pacote `auth-api-0.5.0.tgz` (os subpaths `./fields`,
     const packDir = path.join(tmp, 'pack')
     fs.mkdirSync(packDir)
     npm(ROOT, 'pack', '--pack-destination', path.relative(ROOT, packDir).replace(/\\/g, '/'))
-    tgzFile = path.join(packDir, 'auth-api-0.5.0.tgz')
+    tgzFile = path.join(packDir, 'auth-api-0.6.0.tgz')
   })
 
-  it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, nem de `contract/` fora a declaração', () => {
+  it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, nem de `contract/` fora a declaração e o vetor das views', () => {
     const [res] = JSON.parse(npm(ROOT, 'pack', '--dry-run', '--json')) as { name: string; version: string; files: { path: string }[]; bundled: string[] }[]
-    expect([res.name, res.version]).toEqual(['auth-api', '0.5.0'])
+    expect([res.name, res.version]).toEqual(['auth-api', '0.6.0'])
     const files = res.files.map(f => f.path.replace(/\\/g, '/'))
     expect(files.filter(f => !ALLOWED(f))).toEqual([])
     for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts',
       'dist/access-views.js', 'dist/access-views.d.ts', 'dist/access-views/views.js', 'dist/access-views/text.js', ...DB_FILES, ...ACCESS_FILES,
-      DECLARATION]) {
+      DECLARATION, VIEWS_VECTOR]) {
       expect([must, files.includes(must)]).toEqual([must, true])
     }
     expect(files.some(f => f.startsWith('node_modules/setes-db/'))).toBe(true)
@@ -121,6 +124,8 @@ describe('T5/P5/P6/P9 — o pacote `auth-api-0.5.0.tgz` (os subpaths `./fields`,
         })(),
         declaration: JSON.stringify(require('auth-api/registry-declaration.json')) ===
           JSON.stringify(require(${JSON.stringify(path.join(ROOT, DECLARATION))})),
+        viewsVector: JSON.stringify(require('auth-api/access-views-vector.json')) ===
+          JSON.stringify(require(${JSON.stringify(path.join(ROOT, VIEWS_VECTOR))})),
       }
       // auth-api:AUTH.E2.P9: o vetor da biblioteca, caso a caso, pelo executor comum (o log do 503 fica no resultado, não no stderr)
       const a = require('auth-api/access')
@@ -139,6 +144,7 @@ describe('T5/P5/P6/P9 — o pacote `auth-api-0.5.0.tgz` (os subpaths `./fields`,
       main: 'ERR_PACKAGE_PATH_NOT_EXPORTED', // `exports` sem "."
       views: true,                           // o `auth-api/access-views` do pacote dá o texto do vetor (o que o setes-api aplica)
       declaration: true,                     // `auth-api/registry-declaration.json` é o arquivo de contrato do repositório (D-AU38)
+      viewsVector: true,                     // `auth-api/access-views-vector.json` é o vetor das views do repositório (D-AU35, D-AU41)
       access: { surface: true, cases: 36, differ: [] }, // `auth-api/access` do pacote dá o vetor do núcleo (D-AU40, D-AU42)
     })
   })
@@ -176,13 +182,16 @@ describe('T5/P5/P6/P9 — o pacote `auth-api-0.5.0.tgz` (os subpaths `./fields`,
     expect(diag(wrongAccess).some(m => /not assignable to type 'number'/.test(m))).toBe(true)
   })
 
-  it('a declaração do registro se importa com `moduleResolution node10` + `resolveJsonModule` (o caminho do setes-api)', () => {
+  it('a declaração do registro e o vetor das views se importam com `moduleResolution node10` + `resolveJsonModule` (o caminho do setes-api)', () => {
     const consumer = path.join(tmp, 'consumidor-decl')
     extractTgz(fs.readFileSync(tgzFile), path.join(consumer, 'node_modules', 'auth-api'))
     const entry = path.join(consumer, 'decl.ts')
     fs.writeFileSync(entry, [
       "import declaration from 'auth-api/registry-declaration.json'",
       'export const n: number = declaration.consumed.length + declaration.reserved.length + declaration.appRouteKeys.length',
+      // auth-api:AUTH.E2.P10: o vetor das views pelo mesmo caminho
+      "import viewsVector from 'auth-api/access-views-vector.json'",
+      'export const v: number = viewsVector.tenant.length + viewsVector.central_additive.length + viewsVector.central_window.length',
       '',
     ].join('\n'))
     const options: ts.CompilerOptions = {

@@ -1,6 +1,6 @@
 {
   "name": "auth-api",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Autoridade de acesso do ERP web (Gestão 2027) — porta 3004, /v1, banco próprio auth_api (D-AU1, D-AU4, D-AU7)",
   "exports": {
@@ -17,6 +17,7 @@
       "default": "./dist/access.js"
     },
     "./registry-declaration.json": "./contract/registry-declaration.json",
+    "./access-views-vector.json": "./contract/access-views-vector.json",
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -32,6 +33,9 @@
       ],
       "registry-declaration.json": [
         "contract/registry-declaration.json"
+      ],
+      "access-views-vector.json": [
+        "contract/access-views-vector.json"
       ]
     }
   },
@@ -54,7 +58,8 @@
     "dist/db/config.d.ts",
     "dist/db/tenant-schema.js",
     "dist/db/tenant-schema.d.ts",
-    "contract/registry-declaration.json"
+    "contract/registry-declaration.json",
+    "contract/access-views-vector.json"
   ],
   "scripts": {
     "dev": "tsx watch src/server.ts",
