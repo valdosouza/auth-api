@@ -1,0 +1,4768 @@
+{
+  "note": "VETOR DO CONTRATO do auth-api/access (AUTH.E2.P9.T1; D-AU40, D-AU42). Saídas calculadas pelos pacotes do núcleo, nunca pelo código da auth-api; o erro pela FORMA, sem a classe. Gerado por scripts/make-access-library-vector.ts; não editar à mão.",
+  "source": {
+    "packages": [
+      {
+        "package": "fiscal-api-6.1.0.tgz",
+        "sha256": "59841b3267fe8f829f6256a64a0bc528df9b33028281befe1a34bc7be73886bd"
+      },
+      {
+        "package": "fiscal-api-6.3.0.tgz",
+        "sha256": "ffa10edf72373a890a1967bfd03c6fd5b0a54be96e3a312b45137215bcfbb945"
+      },
+      {
+        "package": "fiscal-api-5.3.0.tgz",
+        "sha256": "42902253345989affe2a873c48bca9ec0ae76dbd62679151c1663cadcecdaf91"
+      }
+    ],
+    "module": "package/dist/access/access.js",
+    "moduleSha256": "7c0f99ec0e0b36fcd921683c538a9e4b528f7a56bfb37ce7afd71e1fb35a73f3",
+    "types": "package/dist/access/access.d.ts",
+    "typesSha256": "d42835d91b23c32c12ca8ef9a3ac377c6057ace036b4f0d4c62c96f36453bcc5",
+    "queryable": "package/dist/db/tx.d.ts"
+  },
+  "surface": {
+    "keys": [
+      "ACCESS_VIEWS",
+      "INTERFACE_KEY_FORM",
+      "PRIVILEGE_NAMES",
+      "accessRows",
+      "accessVerdict",
+      "assertSessionViewReadable",
+      "grantedKeys",
+      "iatAsUtcDatetime",
+      "isPrivilegeName",
+      "licensedKeys",
+      "liveIdentity",
+      "reachableKeys",
+      "sessionOf"
+    ],
+    "PRIVILEGE_NAMES": [
+      "INSERIR",
+      "ALTERAR",
+      "EXCLUIR",
+      "IMPRIMIR",
+      "FATURAR",
+      "VISUALIZAR",
+      "CANCELAR",
+      "DESCONTO",
+      "TRANSMITIR",
+      "CATALOGAR",
+      "CONFIGURAR",
+      "CONSULTAR"
+    ],
+    "ACCESS_VIEWS": {
+      "userLink": "vw_user_link",
+      "interfaceCatalog": "vw_interface_catalog",
+      "userReach": "vw_user_reach",
+      "userAccess": "vw_user_access"
+    },
+    "INTERFACE_KEY_FORM": {
+      "$regexp": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "flags": ""
+    }
+  },
+  "types": {
+    "declarations": [
+      "export declare const PRIVILEGE_NAMES: readonly [\n    \"INSERIR\",\n    \"ALTERAR\",\n    \"EXCLUIR\",\n    \"IMPRIMIR\",\n    \"FATURAR\",\n    \"VISUALIZAR\",\n    \"CANCELAR\",\n    \"DESCONTO\",\n    \"TRANSMITIR\",\n    \"CATALOGAR\",\n    \"CONFIGURAR\",\n    \"CONSULTAR\"\n];",
+      "export type PrivilegeName = typeof PRIVILEGE_NAMES[number];",
+      "export declare function isPrivilegeName(v: unknown): v is PrivilegeName;",
+      "export type AccessProfile = 'super' | 'admin' | 'user';",
+      "export interface AccessWho {\n    userId: number;\n    institutionId: number;\n    schemaName: string;\n}",
+      "export interface AccessSession extends AccessWho {\n    profile: AccessProfile;\n    vendor: boolean;\n}",
+      "export type AccessVerdict = 'ok' | 'not-contracted' | 'no-privilege';",
+      "export declare const ACCESS_VIEWS: {\n    readonly userLink: \"vw_user_link\";\n    readonly interfaceCatalog: \"vw_interface_catalog\";\n    readonly userReach: \"vw_user_reach\";\n    readonly userAccess: \"vw_user_access\";\n};",
+      "export declare function iatAsUtcDatetime(iat: number): string;",
+      "export declare function sessionOf(q: Queryable, who: AccessWho, iat: number): Promise<AccessSession | null>;",
+      "export declare function assertSessionViewReadable(q: Queryable): Promise<string>;",
+      "export declare function liveIdentity<P extends AccessWho & {\n    role: string;\n}>(q: Queryable, payload: P, iat: number): Promise<P>;",
+      "export declare const INTERFACE_KEY_FORM: RegExp;",
+      "export declare function accessVerdict(q: Queryable, who: AccessWho, keys: readonly string[], privilege: PrivilegeName): Promise<AccessVerdict>;",
+      "export declare function reachableKeys(q: Queryable, who: AccessWho, keys: readonly string[]): Promise<string[]>;",
+      "export interface LicenseWho {\n    institutionId: number;\n    schemaName: string;\n}",
+      "export declare function licensedKeys(q: Queryable, who: LicenseWho, keys: readonly string[]): Promise<string[]>;",
+      "export declare function grantedKeys(q: Queryable, who: AccessWho, keys: readonly string[], privilege: PrivilegeName): Promise<string[]>;",
+      "export interface AccessRow {\n    interfaceId: number;\n    interfaceKey: string;\n    privilege: PrivilegeName;\n}",
+      "export declare function accessRows(q: Queryable, who: AccessWho): Promise<AccessRow[]>;"
+    ],
+    "queryable": "interface Queryable {\n    query(sql: string, values?: unknown): Promise<[\n        any,\n        any\n    ]>;\n}"
+  },
+  "cases": [
+    {
+      "name": "accessVerdict: permitido numa leitura de vw_user_access, verbo pelo nome",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders",
+              "service-orders"
+            ],
+            "CANCELAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders",
+                "service-orders"
+              ],
+              "CANCELAR"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "ok"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessVerdict: negado com alcance → no-privilege (2ª leitura: vw_user_reach)",
+      "script": [
+        {
+          "rows": []
+        },
+        {
+          "rows": [
+            {
+              "k": "orders"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          },
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "no-privilege"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessVerdict: negado sem alcance → not-contracted",
+      "script": [
+        {
+          "rows": []
+        },
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          },
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessVerdict: chave NÃO pedida na resposta do alcance não conta",
+      "script": [
+        {
+          "rows": []
+        },
+        {
+          "rows": [
+            {
+              "k": "customers"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          },
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessVerdict: sem chave ou verbo fora do vocabulário nega sem ir ao banco",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [],
+            "VISUALIZAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "",
+              ""
+            ],
+            "VISUALIZAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "visualizar"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": "no-privilege"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "chave fora da forma canônica (D-PV42) nunca chega ao banco",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            },
+            {
+              "k": "orders"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders "
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders "
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders "
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              " orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              " orders"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              " orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "Orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "Orders"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "Orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "ORDERS"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "ORDERS"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "ORDERS"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders\t"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders\t"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders\t"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "service_orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "service_orders"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "service_orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders-"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders-"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders-"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "-orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "-orders"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "-orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "or ders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "or ders"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "or ders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "chave canônica junto da torta: só a canônica vai ao banco",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders ",
+              "service-orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "service-orders"
+              ],
+              "FATURAR"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "ok"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "chave repetida vai uma vez só",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders",
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "ok"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessVerdict: schema inválido lança antes de qualquer SQL",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_x`; DROP"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: setes_x`; DROP",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "SEM cache (D-AU8): duas perguntas iguais = duas leituras; a revogação vale na hora",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": []
+        },
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          },
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "not-contracted"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "SEM cache (D-AU8): a sessão lida de novo a cada pergunta",
+      "script": [
+        {
+          "rows": [
+            {
+              "profile": "admin",
+              "vendor": "N"
+            }
+          ]
+        },
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "profile": "admin",
+              "vendor": false
+            }
+          },
+          {
+            "kind": "return",
+            "value": null
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "verbo pelo nome: os 12 verbos do catálogo",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "1": 1
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "INSERIR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "ALTERAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "EXCLUIR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "IMPRIMIR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "VISUALIZAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "CANCELAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "DESCONTO"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "TRANSMITIR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "CATALOGAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "CONFIGURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "CONSULTAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "INSERIR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "ALTERAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "EXCLUIR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "IMPRIMIR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "VISUALIZAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "CANCELAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "DESCONTO"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "TRANSMITIR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "CATALOGAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "CONFIGURAR"
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ? LIMIT 1",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "CONSULTAR"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          },
+          {
+            "kind": "return",
+            "value": "ok"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "verbo pelo nome: isPrivilegeName",
+      "script": [],
+      "steps": [
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "INSERIR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "ALTERAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "EXCLUIR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "IMPRIMIR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "FATURAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "VISUALIZAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "CANCELAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "DESCONTO"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "TRANSMITIR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "CATALOGAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "CONFIGURAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "CONSULTAR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "transmitir"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "TRANSMITIR "
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            " TRANSMITIR"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            "NOVO_VERBO"
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            ""
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            6
+          ]
+        },
+        {
+          "fn": "isPrivilegeName",
+          "args": [
+            null
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": true
+          },
+          {
+            "kind": "return",
+            "value": false
+          },
+          {
+            "kind": "return",
+            "value": false
+          },
+          {
+            "kind": "return",
+            "value": false
+          },
+          {
+            "kind": "return",
+            "value": false
+          },
+          {
+            "kind": "return",
+            "value": false
+          },
+          {
+            "kind": "return",
+            "value": false
+          },
+          {
+            "kind": "return",
+            "value": false
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "verbo fora do vocabulário (minúsculo, com espaço, novo) nega sem ir ao banco",
+      "script": [
+        {
+          "rows": [
+            {
+              "1": 1
+            },
+            {
+              "k": "orders"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "faturar"
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "faturar"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR "
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR "
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            " FATURAR"
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            " FATURAR"
+          ]
+        },
+        {
+          "fn": "accessVerdict",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "NOVO_VERBO"
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "NOVO_VERBO"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "return",
+            "value": "no-privilege"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "no-privilege"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "no-privilege"
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": "no-privilege"
+          },
+          {
+            "kind": "return",
+            "value": []
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "reachableKeys: na ordem pedida, sem repetir e só o que foi pedido",
+      "script": [
+        {
+          "rows": [
+            {
+              "k": "order-returns"
+            },
+            {
+              "k": "orders"
+            },
+            {
+              "k": "customers"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders",
+              "service-orders",
+              "order-returns",
+              "orders"
+            ]
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders",
+                "service-orders",
+                "order-returns"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": [
+              "orders",
+              "order-returns"
+            ]
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "reachableKeys / grantedKeys: resposta que não é lista = nada",
+      "script": [
+        {
+          "value": "x"
+        },
+        {
+          "value": {
+            "k": "orders"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ]
+          ]
+        },
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders"
+            ],
+            "FATURAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ?",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ],
+              "FATURAR"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "grantedKeys: o verbo concedido por ramo",
+      "script": [
+        {
+          "rows": [
+            {
+              "k": "service-orders"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "grantedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "orders",
+              "service-orders"
+            ],
+            "CONSULTAR"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?) AND privilege = ?",
+            "params": [
+              9,
+              7,
+              [
+                "orders",
+                "service-orders"
+              ],
+              "CONSULTAR"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": [
+              "service-orders"
+            ]
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessRows: o menu; verbo fora do vocabulário fica fora",
+      "script": [
+        {
+          "rows": [
+            {
+              "interfaceId": 3,
+              "interfaceKey": "orders",
+              "privilege": "VISUALIZAR"
+            },
+            {
+              "interfaceId": 3,
+              "interfaceKey": "orders",
+              "privilege": "NOVO_VERBO"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessRows",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT tb_interface_id AS interfaceId, interface_key AS interfaceKey, privilege FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ?",
+            "params": [
+              9,
+              7
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": [
+              {
+                "interfaceId": 3,
+                "interfaceKey": "orders",
+                "privilege": "VISUALIZAR"
+              }
+            ]
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessRows: os filtros (chave fora da forma, chave que não é texto, id em texto, resposta que não é lista)",
+      "script": [
+        {
+          "rows": [
+            {
+              "interfaceId": "4",
+              "interfaceKey": "customers",
+              "privilege": "ALTERAR"
+            },
+            {
+              "interfaceId": 5,
+              "interfaceKey": "Orders",
+              "privilege": "VISUALIZAR"
+            },
+            {
+              "interfaceId": 6,
+              "interfaceKey": "orders\t",
+              "privilege": "VISUALIZAR"
+            },
+            {
+              "interfaceId": 7,
+              "interfaceKey": 8,
+              "privilege": "VISUALIZAR"
+            },
+            {
+              "interfaceId": 9,
+              "interfaceKey": "service-orders",
+              "privilege": "visualizar"
+            }
+          ]
+        },
+        {
+          "value": "x"
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessRows",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            }
+          ]
+        },
+        {
+          "fn": "accessRows",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT tb_interface_id AS interfaceId, interface_key AS interfaceKey, privilege FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ?",
+            "params": [
+              9,
+              7
+            ]
+          },
+          {
+            "sql": "SELECT tb_interface_id AS interfaceId, interface_key AS interfaceKey, privilege FROM `setes_acme`.vw_user_access WHERE tb_user_id = ? AND tb_institution_id = ?",
+            "params": [
+              9,
+              7
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": [
+              {
+                "interfaceId": 4,
+                "interfaceKey": "customers",
+                "privilege": "ALTERAR"
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": []
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "accessRows: schema inválido lança antes do banco",
+      "script": [
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "accessRows",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "SETES_x"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: SETES_x",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "sessionOf: vínculo vivo; schema do token e iat (D-EA7) na MESMA leitura",
+      "script": [
+        {
+          "rows": [
+            {
+              "profile": "admin",
+              "vendor": "N"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "profile": "admin",
+              "vendor": false
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "sessionOf: os três perfis e a Setes (vendor S/N)",
+      "script": [
+        {
+          "rows": [
+            {
+              "profile": "super",
+              "vendor": "S"
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "profile": "admin",
+              "vendor": "S"
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "profile": "user",
+              "vendor": "N"
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "profile": "user",
+              "vendor": "S"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "profile": "super",
+              "vendor": true
+            }
+          },
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "profile": "admin",
+              "vendor": true
+            }
+          },
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "profile": "user",
+              "vendor": false
+            }
+          },
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "profile": "user",
+              "vendor": true
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "sessionOf: sem linha, duas linhas, perfil fora do domínio, resposta que não é lista → null (falha fechada)",
+      "script": [
+        {
+          "rows": []
+        },
+        {
+          "rows": [
+            {
+              "profile": "admin",
+              "vendor": "N"
+            },
+            {
+              "profile": "user",
+              "vendor": "N"
+            }
+          ]
+        },
+        {
+          "rows": [
+            {
+              "profile": "Admin",
+              "vendor": "N"
+            }
+          ]
+        },
+        {
+          "value": "x"
+        },
+        {
+          "value": {
+            "profile": "admin",
+            "vendor": "N"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": null
+          },
+          {
+            "kind": "return",
+            "value": null
+          },
+          {
+            "kind": "return",
+            "value": null
+          },
+          {
+            "kind": "return",
+            "value": null
+          },
+          {
+            "kind": "return",
+            "value": null
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "D-EA7: o iat vira o literal DATETIME UTC",
+      "script": [],
+      "steps": [
+        {
+          "fn": "iatAsUtcDatetime",
+          "args": [
+            1793000000
+          ]
+        },
+        {
+          "fn": "iatAsUtcDatetime",
+          "args": [
+            1
+          ]
+        },
+        {
+          "fn": "iatAsUtcDatetime",
+          "args": [
+            0
+          ]
+        },
+        {
+          "fn": "iatAsUtcDatetime",
+          "args": [
+            1.5
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "return",
+            "value": "2026-10-26 07:33:20"
+          },
+          {
+            "kind": "return",
+            "value": "1970-01-01 00:00:01"
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 0",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 1.5",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "D-EA7: iat inválido lança antes do banco (nunca vira 503)",
+      "script": [
+        {
+          "rows": [
+            {
+              "profile": "user",
+              "vendor": "N"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            0
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            -5
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1.5
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            {
+              "$num": "NaN"
+            }
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            {
+              "$num": "MAX_SAFE+2"
+            }
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            {
+              "$num": "Infinity"
+            }
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            "1793000000"
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 0",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: -5",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 1.5",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: NaN",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 9007199254740992",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: Infinity",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 1793000000",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "liveIdentity: o role do token é TROCADO pelo perfil vivo",
+      "script": [
+        {
+          "rows": [
+            {
+              "profile": "user",
+              "vendor": "N"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "liveIdentity",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "role": "admin",
+              "extra": "fica"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "role": "user",
+              "extra": "fica"
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "liveIdentity sem sessão → 401 SESSION_REVOKED",
+      "script": [
+        {
+          "rows": []
+        },
+        {
+          "rows": [
+            {
+              "profile": "admin",
+              "vendor": "N"
+            },
+            {
+              "profile": "user",
+              "vendor": "N"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "liveIdentity",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "role": "admin"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "liveIdentity",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "role": "admin"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "O acesso deste usuário a este estabelecimento não vale mais — entre de novo",
+              "statusCode": 401,
+              "code": "SESSION_REVOKED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "O acesso deste usuário a este estabelecimento não vale mais — entre de novo",
+              "statusCode": 401,
+              "code": "SESSION_REVOKED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "banco fora na leitura da sessão → 503 SESSION_UNAVAILABLE; a causa vai ao log, não à mensagem",
+      "script": [
+        {
+          "error": {
+            "message": "connect ECONNREFUSED 127.0.0.1:3306",
+            "code": "ECONNREFUSED"
+          }
+        },
+        {
+          "error": {
+            "message": "connect ECONNREFUSED 127.0.0.1:3306",
+            "code": "ECONNREFUSED"
+          }
+        },
+        {
+          "error": {
+            "message": "Lost connection",
+            "errno": 2013
+          }
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "liveIdentity",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme",
+              "role": "admin"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_acme",
+              "2026-10-26 07:33:20"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "Serviço indisponível — tente novamente",
+              "statusCode": 503,
+              "code": "SESSION_UNAVAILABLE",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "Serviço indisponível — tente novamente",
+              "statusCode": 503,
+              "code": "SESSION_UNAVAILABLE",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "Serviço indisponível — tente novamente",
+              "statusCode": 503,
+              "code": "SESSION_UNAVAILABLE",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": [
+          {
+            "level": "error",
+            "args": [
+              "[ERROR] <ts> Sessão viva não pôde ser lida",
+              {
+                "message": "connect ECONNREFUSED 127.0.0.1:3306"
+              }
+            ]
+          },
+          {
+            "level": "error",
+            "args": [
+              "[ERROR] <ts> Sessão viva não pôde ser lida",
+              {
+                "message": "connect ECONNREFUSED 127.0.0.1:3306"
+              }
+            ]
+          },
+          {
+            "level": "error",
+            "args": [
+              "[ERROR] <ts> Sessão viva não pôde ser lida",
+              {
+                "message": "Lost connection"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "iat inválido ou schema inválido NÃO viram 503",
+      "script": [
+        {
+          "error": {
+            "message": "não devia chegar ao banco"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            1.5
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "x`;"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "liveIdentity",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "x`;",
+              "role": "admin"
+            },
+            1793000000
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "iat inválido: 1.5",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: x`;",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: x`;",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "schema: setes_central aceito; SETES_x, vazio, auth_api_adv_x, setes- e nulo recusados antes do banco",
+      "script": [
+        {
+          "rows": []
+        },
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_central"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes_central"
+            },
+            [
+              "orders"
+            ]
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "SETES_x"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "SETES_x"
+            },
+            [
+              "orders"
+            ]
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": ""
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": ""
+            },
+            [
+              "orders"
+            ]
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "auth_api_adv_x"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "auth_api_adv_x"
+            },
+            [
+              "orders"
+            ]
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes-acme"
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": "setes-acme"
+            },
+            [
+              "orders"
+            ]
+          ]
+        },
+        {
+          "fn": "sessionOf",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": null
+            },
+            1793000000
+          ]
+        },
+        {
+          "fn": "reachableKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "userId": 9,
+              "institutionId": 7,
+              "schemaName": null
+            },
+            [
+              "orders"
+            ]
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT profile, vendor FROM setes_central.vw_user_link WHERE tb_user_id = ? AND tb_institution_id = ? AND schema_name = ? AND (password_set_at IS NULL OR password_set_at <= ?) LIMIT 2",
+            "params": [
+              9,
+              7,
+              "setes_central",
+              "2026-10-26 07:33:20"
+            ]
+          },
+          {
+            "sql": "SELECT interface_key AS k FROM `setes_central`.vw_user_reach WHERE tb_user_id = ? AND tb_institution_id = ? AND interface_key IN (?)",
+            "params": [
+              9,
+              7,
+              [
+                "orders"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": null
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: SETES_x",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: SETES_x",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: ",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: ",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: auth_api_adv_x",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: auth_api_adv_x",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: setes-acme",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: setes-acme",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: null",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: null",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "licensedKeys: sem usuário, estabelecimento vivo e do schema, na ordem pedida",
+      "script": [
+        {
+          "rows": [
+            {
+              "k": "nfse"
+            },
+            {
+              "k": "customers"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse",
+              "nfe",
+              "nfse"
+            ]
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT c.interface_key AS k FROM setes_central.tb_institution i JOIN setes_central.vw_interface_catalog c ON c.delegable = 'N' JOIN `setes_acme`.tb_institution_has_interface ihi ON ihi.tb_institution_id = i.id AND ihi.tb_interface_id = c.tb_interface_id AND ihi.active = 'S' AND ihi.deleted = 'N' WHERE i.id = ? AND i.schema_name = ? AND i.active = 'S' AND i.deleted = 'N' AND c.interface_key IN (?)",
+            "params": [
+              7,
+              "setes_acme",
+              [
+                "nfse",
+                "nfe"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": [
+              "nfse"
+            ]
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "licensedKeys: estabelecimento sem linha (inativo ou schema trocado) → vazio",
+      "script": [
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT c.interface_key AS k FROM setes_central.tb_institution i JOIN setes_central.vw_interface_catalog c ON c.delegable = 'N' JOIN `setes_acme`.tb_institution_has_interface ihi ON ihi.tb_institution_id = i.id AND ihi.tb_interface_id = c.tb_interface_id AND ihi.active = 'S' AND ihi.deleted = 'N' WHERE i.id = ? AND i.schema_name = ? AND i.active = 'S' AND i.deleted = 'N' AND c.interface_key IN (?)",
+            "params": [
+              7,
+              "setes_acme",
+              [
+                "nfse"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": []
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "licensedKeys: id 0, negativo, fracionário, texto lançam antes do banco; sem chave não vai ao banco",
+      "script": [
+        {
+          "rows": [
+            {
+              "k": "nfse"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 0,
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        },
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": -1,
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        },
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 1.5,
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        },
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": "7",
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        },
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            []
+          ]
+        },
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "Nfse"
+            ]
+          ]
+        },
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 7,
+              "schemaName": "x"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        }
+      ],
+      "out": {
+        "calls": [],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "licensedKeys: institutionId inválido: 0",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "licensedKeys: institutionId inválido: -1",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "licensedKeys: institutionId inválido: 1.5",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "licensedKeys: institutionId inválido: 7",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "return",
+            "value": []
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "HttpError",
+              "message": "schemaName inválido: x",
+              "statusCode": 400,
+              "code": "VALIDATION_FAILED",
+              "fields": {
+                "$undefined": true
+              },
+              "keys": [
+                "statusCode",
+                "fields",
+                "code",
+                "name"
+              ]
+            }
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "licensedKeys: resposta que não é lista = nada",
+      "script": [
+        {
+          "value": "x"
+        }
+      ],
+      "steps": [
+        {
+          "fn": "licensedKeys",
+          "args": [
+            {
+              "$q": true
+            },
+            {
+              "institutionId": 7,
+              "schemaName": "setes_acme"
+            },
+            [
+              "nfse"
+            ]
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT c.interface_key AS k FROM setes_central.tb_institution i JOIN setes_central.vw_interface_catalog c ON c.delegable = 'N' JOIN `setes_acme`.tb_institution_has_interface ihi ON ihi.tb_institution_id = i.id AND ihi.tb_interface_id = c.tb_interface_id AND ihi.active = 'S' AND ihi.deleted = 'N' WHERE i.id = ? AND i.schema_name = ? AND i.active = 'S' AND i.deleted = 'N' AND c.interface_key IN (?)",
+            "params": [
+              7,
+              "setes_acme",
+              [
+                "nfse"
+              ]
+            ]
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": []
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "assertSessionViewReadable: lê as colunas da sessão com LIMIT 0",
+      "script": [
+        {
+          "rows": []
+        }
+      ],
+      "steps": [
+        {
+          "fn": "assertSessionViewReadable",
+          "args": [
+            {
+              "$q": true
+            }
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT tb_user_id, tb_institution_id, schema_name, password_set_at, profile, vendor FROM setes_central.vw_user_link LIMIT 0",
+            "params": []
+          }
+        ],
+        "results": [
+          {
+            "kind": "return",
+            "value": "ok"
+          }
+        ],
+        "log": []
+      }
+    },
+    {
+      "name": "assertSessionViewReadable: ilegível diz o script e o GRANT (code, errno, nenhum)",
+      "script": [
+        {
+          "error": {
+            "message": "SELECT command denied",
+            "code": "ER_TABLEACCESS_DENIED_ERROR"
+          }
+        },
+        {
+          "error": {
+            "message": "denied",
+            "errno": 1142
+          }
+        },
+        {
+          "error": {
+            "message": "sem código"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "fn": "assertSessionViewReadable",
+          "args": [
+            {
+              "$q": true
+            }
+          ]
+        },
+        {
+          "fn": "assertSessionViewReadable",
+          "args": [
+            {
+              "$q": true
+            }
+          ]
+        },
+        {
+          "fn": "assertSessionViewReadable",
+          "args": [
+            {
+              "$q": true
+            }
+          ]
+        }
+      ],
+      "out": {
+        "calls": [
+          {
+            "sql": "SELECT tb_user_id, tb_institution_id, schema_name, password_set_at, profile, vendor FROM setes_central.vw_user_link LIMIT 0",
+            "params": []
+          },
+          {
+            "sql": "SELECT tb_user_id, tb_institution_id, schema_name, password_set_at, profile, vendor FROM setes_central.vw_user_link LIMIT 0",
+            "params": []
+          },
+          {
+            "sql": "SELECT tb_user_id, tb_institution_id, schema_name, password_set_at, profile, vendor FROM setes_central.vw_user_link LIMIT 0",
+            "params": []
+          }
+        ],
+        "results": [
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "setes_central.vw_user_link ilegível (ER_TABLEACCESS_DENIED_ERROR) — aplique o script sql/70_user_access_central_views.sql e o GRANT da D-AU12 (ops/grants.sql) ANTES de subir (costura A1 — D-AU3/D-AU12)",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "setes_central.vw_user_link ilegível (1142) — aplique o script sql/70_user_access_central_views.sql e o GRANT da D-AU12 (ops/grants.sql) ANTES de subir (costura A1 — D-AU3/D-AU12)",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          },
+          {
+            "kind": "throw",
+            "error": {
+              "name": "Error",
+              "message": "setes_central.vw_user_link ilegível (erro) — aplique o script sql/70_user_access_central_views.sql e o GRANT da D-AU12 (ops/grants.sql) ANTES de subir (costura A1 — D-AU3/D-AU12)",
+              "statusCode": {
+                "$undefined": true
+              },
+              "code": {
+                "$undefined": true
+              },
+              "fields": {
+                "$undefined": true
+              },
+              "keys": []
+            }
+          }
+        ],
+        "log": []
+      }
+    }
+  ]
+}

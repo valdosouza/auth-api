@@ -59,6 +59,7 @@
     "pack:release": "node scripts/pack-release.mjs",
     "contract:access-views": "tsx scripts/make-access-views-vector.ts",
     "contract:access": "tsx scripts/make-access-vector.ts",
+    "contract:access-library": "tsx scripts/make-access-library-vector.ts",
     "test:perf": "jest --runInBand -c jest.perf.config.js",
     "test:fence": "jest --runInBand -c jest.fence.config.js",
     "contract:registry-declaration": "tsx scripts/make-registry-declaration.ts"
