@@ -1,7 +1,7 @@
 {
   "$comment": "Declaração do que o código opera (D-AU38, auth-api:AUTH.E2.P6) — gerada por scripts/make-registry-declaration.ts; conferida contra o código do setes-api, da nfse-api, da nfe-api e do setes-app por `npm run test:fence`. Regra: D:\\Vault\\projetos\\auth-api\\SUBJECT\\OPERACAO\\skills\\interface-e-privilegios.md (D-AU37).",
   "source": {
-    "setes-api": "2f9808785b26b57ad59d6b4556c97e4c78d154a6",
+    "setes-api": "61087296c2cd687b22f37521b84dd15db6221058",
     "nfe-api": "5b8b9bbfc003f309c462540e9fa8742739b86df4"
   },
   "consumed": [
@@ -650,10 +650,9 @@
       "interface": "institution-interfaces",
       "privilege": "ALTERAR",
       "consumers": [
-        "api",
         "app"
       ],
-      "where": "app: marcar/desmarcar a interface do cliente (institution_interfaces_page — D-PV11/D-PV34) · guarda por roteador (D-PV2): PUT /api/institution-interfaces/:id/interfaces/:interfaceId"
+      "where": "app: marcar/desmarcar a interface do cliente (institution_interfaces_page — D-PV11/D-PV34)"
     },
     {
       "interface": "institution-interfaces",
