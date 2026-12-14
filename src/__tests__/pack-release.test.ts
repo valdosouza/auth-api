@@ -58,9 +58,18 @@ const DB_FILES = ['central', 'config', 'tenant-schema'].flatMap(m => [`dist/db/$
 // `auth-api/registry-declaration.json` (o setes-api a lê no `AUTH.E7.P2.T7`).
 const DECLARATION = 'contract/registry-declaration.json'
 
-describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `./access-views`, a declaração do registro e o `setes-db` dentro)', () => {
+// auth-api:AUTH.E2.P9 (mudança 4 da ficha `D:\Vault\projetos\auth-api\SUBJECT\AUTH\ficha-auth-e2-p9-access-na-auth-api.md`): a 0.5.0
+// traz o 3º subpath, `./access` (a biblioteca que era `fiscal-api/access`, D-AU40), com o envelope do erro que ela usa — arquivo a arquivo,
+// nunca a pasta `dist/access/` inteira (a cópia gêmea `dist/access/session.*` do serviço fica fora).
+const ACCESS_FILES = ['dist/access.js', 'dist/access.d.ts', 'dist/access/access.js', 'dist/access/access.d.ts', 'dist/http/errors.js',
+  'dist/http/errors.d.ts']
+const RUNNER = path.join(ROOT, 'scripts', 'access-library-runner.cjs')
+const LIBRARY_VECTOR = path.join(ROOT, 'contract', 'access-library-vector.json')
+
+describe('T5/P5/P6/P9 — o pacote `auth-api-0.5.0.tgz` (os subpaths `./fields`, `./access-views` e `./access`, a declaração do registro e o `setes-db` dentro)', () => {
   const ALLOWED = (f: string): boolean =>
-    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES, DECLARATION].includes(f)
+    ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES, ...ACCESS_FILES,
+      DECLARATION].includes(f)
     || /^dist\/(fields|access-views)\/[^/]+$/.test(f) || f.startsWith('node_modules/setes-db/')
   let tgzFile = ''
 
@@ -69,30 +78,31 @@ describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `
     const packDir = path.join(tmp, 'pack')
     fs.mkdirSync(packDir)
     npm(ROOT, 'pack', '--pack-destination', path.relative(ROOT, packDir).replace(/\\/g, '/'))
-    tgzFile = path.join(packDir, 'auth-api-0.4.0.tgz')
+    tgzFile = path.join(packDir, 'auth-api-0.5.0.tgz')
   })
 
   it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, nem de `contract/` fora a declaração', () => {
     const [res] = JSON.parse(npm(ROOT, 'pack', '--dry-run', '--json')) as { name: string; version: string; files: { path: string }[]; bundled: string[] }[]
-    expect([res.name, res.version]).toEqual(['auth-api', '0.4.0'])
+    expect([res.name, res.version]).toEqual(['auth-api', '0.5.0'])
     const files = res.files.map(f => f.path.replace(/\\/g, '/'))
     expect(files.filter(f => !ALLOWED(f))).toEqual([])
     for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts',
-      'dist/access-views.js', 'dist/access-views.d.ts', 'dist/access-views/views.js', 'dist/access-views/text.js', ...DB_FILES, DECLARATION]) {
+      'dist/access-views.js', 'dist/access-views.d.ts', 'dist/access-views/views.js', 'dist/access-views/text.js', ...DB_FILES, ...ACCESS_FILES,
+      DECLARATION]) {
       expect([must, files.includes(must)]).toEqual([must, true])
     }
     expect(files.some(f => f.startsWith('node_modules/setes-db/'))).toBe(true)
     expect(res.bundled).toEqual(['setes-db'])
   })
 
-  it('o `.tgz` extraído como `node_modules/auth-api` responde o VETOR por `require(\'auth-api/fields\')`', () => {
+  it('o `.tgz` extraído como `node_modules/auth-api` responde o VETOR por `require(\'auth-api/fields\')` e o da biblioteca por `require(\'auth-api/access\')`', () => {
     const consumer = path.join(tmp, 'consumidor')
     const names = extractTgz(fs.readFileSync(tgzFile), path.join(consumer, 'node_modules', 'auth-api'))
     expect(names.filter(f => !ALLOWED(f))).toEqual([])
     fs.writeFileSync(path.join(consumer, 'package.json'), '{"name":"consumidor","private":true}\n')
     const vectorFile = path.join(ROOT, 'contract', 'fields-vector.json')
     // um processo node NOVO na pasta do consumidor: o `require` é o do Node, sem o carregador do jest
-    const probe = `
+    const probe = `(async () => {
       const v = require(${JSON.stringify(vectorFile)})
       const f = require('auth-api/fields')
       const out = {
@@ -112,7 +122,15 @@ describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `
         declaration: JSON.stringify(require('auth-api/registry-declaration.json')) ===
           JSON.stringify(require(${JSON.stringify(path.join(ROOT, DECLARATION))})),
       }
-      process.stdout.write(JSON.stringify(out))`
+      // auth-api:AUTH.E2.P9: o vetor da biblioteca, caso a caso, pelo executor comum (o log do 503 fica no resultado, não no stderr)
+      const a = require('auth-api/access')
+      const run = require(${JSON.stringify(RUNNER)})
+      const lv = require(${JSON.stringify(LIBRARY_VECTOR)})
+      const differ = []
+      for (const c of lv.cases) if (JSON.stringify(await run.runCase(a, c)) !== JSON.stringify(c.out)) differ.push(c.name)
+      out.access = { surface: JSON.stringify(run.surfaceOf(a)) === JSON.stringify(lv.surface), cases: lv.cases.length, differ }
+      process.stdout.write(JSON.stringify(out))
+    })()`
     const r = spawnSync(process.execPath, ['-e', probe], { cwd: consumer, encoding: 'utf8' })
     expect(r.stderr).toBe('')
     expect(JSON.parse(r.stdout)).toEqual({
@@ -121,6 +139,7 @@ describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `
       main: 'ERR_PACKAGE_PATH_NOT_EXPORTED', // `exports` sem "."
       views: true,                           // o `auth-api/access-views` do pacote dá o texto do vetor (o que o setes-api aplica)
       declaration: true,                     // `auth-api/registry-declaration.json` é o arquivo de contrato do repositório (D-AU38)
+      access: { surface: true, cases: 36, differ: [] }, // `auth-api/access` do pacote dá o vetor do núcleo (D-AU40, D-AU42)
     })
   })
 
@@ -134,6 +153,11 @@ describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `
       "const r: ResolvedField[] = resolveFields([{ fieldName: 'a', tableName: null, kind: 'String', required: 'N' }], [])",
       'const e: FieldPathError[] = missingClientRequired(r, {})',
       'export const m: string = CLIENT_REQUIRED_MESSAGE + e.length',
+      // auth-api:AUTH.E2.P9: os tipos de `auth-api/access` (o `Queryable` é estrutural: o pool de quem chama serve)
+      "import { accessVerdict, PRIVILEGE_NAMES } from 'auth-api/access'",
+      "import type { AccessWho, AccessVerdict } from 'auth-api/access'",
+      "const who: AccessWho = { userId: 1, institutionId: 1, schemaName: 'setes_x' }",
+      "export const v: Promise<AccessVerdict> = accessVerdict({ query: async () => [[], []] }, who, ['orders'], PRIVILEGE_NAMES[0])",
       // o tipo errado TEM de ser recusado: prova que os tipos vieram mesmo do pacote (e não `any`)
       '',
     ].join('\n'))
@@ -147,6 +171,9 @@ describe('T5/P5/P6 — o pacote `auth-api-0.4.0.tgz` (os subpaths `./fields` e `
     const wrong = path.join(consumer, 'errado.ts')
     fs.writeFileSync(wrong, "import { fieldNameToCamel } from 'auth-api/fields'\nexport const n: number = fieldNameToCamel('a_b')\n")
     expect(diag(wrong).some(m => /not assignable to type 'number'/.test(m))).toBe(true)
+    const wrongAccess = path.join(consumer, 'errado-access.ts')
+    fs.writeFileSync(wrongAccess, "import { iatAsUtcDatetime } from 'auth-api/access'\nexport const n: number = iatAsUtcDatetime(1)\n")
+    expect(diag(wrongAccess).some(m => /not assignable to type 'number'/.test(m))).toBe(true)
   })
 
   it('a declaração do registro se importa com `moduleResolution node10` + `resolveJsonModule` (o caminho do setes-api)', () => {
