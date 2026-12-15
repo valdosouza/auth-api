@@ -1,6 +1,7 @@
 import { planCredentials, childResync, HASH_SHAPE, SOURCE_DB_RE, SourceAccount } from '../migration/credentials'
 import { argumentErrors, npmSwallowedFlags, wantsCommit } from '../../scripts/migrate-credentials-args'
-import { CREDENTIAL_CHECK_PROBES, CREDENTIAL_LENGTH_PROBE, isCheckViolationOf, isDataTooLong } from '../db/credential-schema'
+import { isCheckViolationOf, isDataTooLong } from 'setes-db/probes'
+import { CREDENTIAL_CHECK_PROBES, CREDENTIAL_LENGTH_PROBE } from '../db/credential-schema'
 
 /** AUTH.E2.P2 — o censo e os argumentos do ato (sem banco). */
 const SCRYPT = 'scrypt$N=32768,r=8,p=3$' + 'a'.repeat(22) + '==$' + 'b'.repeat(43) + '='

@@ -1,4 +1,6 @@
 import type { Pool, PoolConnection } from 'mysql2/promise'
+// AUTH.E2.P7.T6 (D-AU23): o reconhecimento da recusa do motor vem da biblioteca da casa — a cópia gêmea local saiu.
+import { isCheckViolationOf, isDataTooLong } from 'setes-db/probes'
 
 /**
  * O boot PROVA que o motor aplica o domínio da credencial (PADROES_BANCO §11 regra 11; herança do AUTH.E2.P1, achado B do guardião):
@@ -36,16 +38,6 @@ function insertSql(row: Record<string, unknown>): { sql: string; params: unknown
     sql: `INSERT INTO \`tb_user_credential\` (${cols.map(c => `\`${c}\``).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
     params: cols.map(c => row[c]),
   }
-}
-
-export function isCheckViolationOf(err: any, constraint: string): boolean {
-  const isCheck = err?.errno === 4025 || err?.errno === 3819
-  const msg = String(err?.sqlMessage ?? err?.message ?? '')
-  return isCheck && (msg.includes(`\`${constraint}\``) || msg.includes(`'${constraint}'`) || msg.includes(`"${constraint}"`))
-}
-
-export function isDataTooLong(err: any): boolean {
-  return err?.errno === 1406 || String(err?.code ?? '') === 'ER_DATA_TOO_LONG'
 }
 
 async function inRolledBackTransaction(pool: Pick<Pool, 'getConnection'>, body: (conn: PoolConnection) => Promise<void>): Promise<void> {
