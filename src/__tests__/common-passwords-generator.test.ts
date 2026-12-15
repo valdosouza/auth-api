@@ -26,7 +26,8 @@ describe('a montagem', () => {
   it('o arquivo: o cabeçalho com a fonte, a licença inteira e a contagem; uma entrada por linha; LF com a linha final', () => {
     const txt = commonPasswordsTxt(['password123', 'senhaforte'])
     const lines = txt.split('\n')
-    expect(lines[0]).toMatch(/^# Senhas comuns — política de senha/)
+    expect(lines[0]).toBe('# Senhas comuns — política de senha da auth-api (D-EA5/A-EA9/D-EA36). ARQUIVO GERADO por '
+      + 'auth-api/scripts/gerar-common-passwords.ts — não editar.')
     expect(lines[1]).toContain(SECLISTS_SHA256)
     for (const l of MIT_NOTICE) expect(lines).toContain(`# ${l}`.trimEnd())
     expect(lines.slice(-4)).toEqual(['# Filtro: minúsculas, 8 a 100 caracteres, sem repetição. 2 entradas.', 'password123', 'senhaforte', ''])
@@ -38,6 +39,10 @@ describe('a montagem', () => {
       .toEqual([`r"abc'def"`, `r'abc"def'`, `'a\\'b"c\\$d\\\\e'`, `r'plain'`])
     const dart = commonPasswordsDart(['password123'])
     expect(dart).toContain("const Set<String> commonPasswords = {\n  r'password123',\n};\n")
+    expect(dart.split('\n').slice(0, 2)).toEqual([
+      '// ARQUIVO GERADO por auth-api/scripts/gerar-common-passwords.ts — não editar. Cópia da lista de senhas comuns da API',
+      '// (auth-api/data/common-passwords.txt — D-EA5/A-EA9/D-EA36); o teste `password_policy_test.dart` confere entrada por entrada.',
+    ])
     for (const l of MIT_NOTICE) expect(dart).toContain(`// ${l}`.trimEnd())
   })
 })

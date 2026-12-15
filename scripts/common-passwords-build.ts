@@ -71,10 +71,13 @@ export function commonEntries(seclists: string, br: string): string[] {
   return out
 }
 
-/** `data/common-passwords.txt`: o cabeçalho (fontes, licença, filtro e contagem) e uma entrada por linha, LF, com a linha final. */
+/**
+ * `data/common-passwords.txt`: o cabeçalho (fontes, licença, filtro e contagem) e uma entrada por linha, LF, com a linha final. O cabeçalho
+ * nomeia a auth-api desde o 2º tempo da T12 (D-AU56); no 1º tempo ele era o do setes-api, e a regeração deu os mesmos bytes do HEAD.
+ */
 export function commonPasswordsTxt(out: readonly string[]): string {
   const header = [
-    '# Senhas comuns — política de senha do setes-api (D-EA5/A-EA9/D-EA36). ARQUIVO GERADO por scripts/gerar-common-passwords.ts — não editar.',
+    '# Senhas comuns — política de senha da auth-api (D-EA5/A-EA9/D-EA36). ARQUIVO GERADO por auth-api/scripts/gerar-common-passwords.ts — não editar.',
     `# Fontes: SecLists Passwords/Common-Credentials/10k-most-common.txt (SHA-256 ${SECLISTS_SHA256})`,
     '#         + data/common-passwords-br.txt (lista brasileira escrita à mão).',
     ...MIT_NOTICE.map(l => `# ${l}`.trimEnd()),
@@ -92,8 +95,8 @@ export function dartLiteral(s: string): string {
 /** A cópia do app (`packages/setes_validators/lib/src/common_passwords.g.dart`): o mesmo conteúdo, num `Set<String>` do Dart. */
 export function commonPasswordsDart(out: readonly string[]): string {
   return [
-    '// ARQUIVO GERADO por setes-api/scripts/gerar-common-passwords.ts — não editar. Cópia da lista de senhas comuns da API',
-    '// (setes-api/data/common-passwords.txt — D-EA5/A-EA9/D-EA36); o teste `password_policy_test.dart` confere entrada por entrada.',
+    '// ARQUIVO GERADO por auth-api/scripts/gerar-common-passwords.ts — não editar. Cópia da lista de senhas comuns da API',
+    '// (auth-api/data/common-passwords.txt — D-EA5/A-EA9/D-EA36); o teste `password_policy_test.dart` confere entrada por entrada.',
     '//',
     ...MIT_NOTICE.map(l => `// ${l}`.trimEnd()),
     '// ignore_for_file: lines_longer_than_80_chars',
