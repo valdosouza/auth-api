@@ -6,6 +6,7 @@ import { AuthDbConfig } from '../db/config'
 import { runMigrations } from '../db/migrations'
 import { installTenantWriters } from '../ops/tenant-writers'
 import { installAccessFreeze } from '../ops/access-freeze'
+import { assertSessionViewReadable } from '../access/access'
 
 /**
  * A conferência do GRANT (ops/grants.sql §3) no MySQL do dev — `npm run test:grants`, DEPOIS de o ops/grants.sql ser aplicado (o "vai").
@@ -83,6 +84,12 @@ describe('GRANT mínimo do usuário auth_api', () => {
     const tables = new Set(nonUsage.flatMap(l => [...l.matchAll(/`setes_central`\.`([a-z_]+)`/g)].map(m => m[1])))
     expect([...tables].sort()).toEqual([...new Set([...Object.keys(CENTRAL_READS), ...Object.keys(CENTRAL_WRITES)])].sort())
     for (const l of nonUsage.filter(x => x.includes('`setes_central`'))) expect(l).not.toMatch(/\bDELETE\b|\bALL PRIVILEGES\b/)
+  })
+})
+
+describe('a sessão viva com o GRANT real (AUTH.E2.P7.T11, D-AU46 — molde fiscal-api v7.0.0 motor-banco.live.test.ts:446-449)', () => {
+  it('a conta auth_api do dev lê a setes_central.vw_user_link pelas colunas da sessão (assertSessionViewReadable)', async () => {
+    await expect(assertSessionViewReadable(conn)).resolves.toBe('ok')
   })
 })
 
