@@ -12,6 +12,7 @@ import os from 'os'
 import path from 'path'
 import { execFileSync, spawn, type ChildProcess } from 'child_process'
 import mysql from 'mysql2/promise'
+import { migrationEnv } from '../test-setup/live-accounts'
 
 jest.setTimeout(300_000)
 
@@ -106,6 +107,8 @@ it('o serviço sobe de uma cópia sem src, aplica as migrations do dist e respon
       DB_PORT: String(dbPort),
       DB_USER: admin.user,
       DB_PASSWORD: admin.password,
+      // a conta de migração aplica as migrations e roda a sonda do fato (AUTH.E2.P7.T7) — sem ela o boot não sobe
+      ...migrationEnv(),
       AUTH_DB_NAME: DB,
       AUTH_CENTRAL_DB: 'setes_central',
       AUTH_JWT_PRIVATE_KEY_PATH: keyPath,

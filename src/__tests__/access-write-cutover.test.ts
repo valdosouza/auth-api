@@ -5,9 +5,14 @@
 import {
   withAccessWrite, readAccessWriteCutover, CUTOVER_READ_SQL, ACCESS_WRITE_CUTOVER_PENDING, isCutoverPendingSignal,
 } from '../access-write/with-access-write'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import {
   accessWriteCutoverProblems, assertAccessWriteCutoverInstalled, cutoverTriggerSpecs, normalizeTriggerBody, CUTOVER_CHECKS,
+  CUTOVER_MIGRATION_FILE,
 } from '../access-write/cutover-probe'
+import { MIGRATIONS_DIR } from '../db/migrations'
 import { HttpError } from '../http/errors'
 
 /** Conexão falsa: grava cada comando; o fato responde com [cutover] (undefined = sem a linha). */
@@ -89,13 +94,28 @@ describe('readAccessWriteCutover — a mesma leitura travante, para quem já tem
 describe('sonda do fato da janela no boot', () => {
   const specs = cutoverTriggerSpecs()
 
-  it('a lista vem da própria 003: os três gatilhos, BEFORE INSERT/UPDATE/DELETE na tabela do fato', () => {
+  it('a lista vem das migrations: os três gatilhos da 003, BEFORE INSERT/UPDATE/DELETE na tabela do fato', () => {
     expect(specs.map(s => [s.name, s.event, s.table])).toEqual([
       ['trg_access_write_cutover_bi', 'INSERT', 'tb_access_write_cutover'],
       ['trg_access_write_cutover_bu', 'UPDATE', 'tb_access_write_cutover'],
       ['trg_access_write_cutover_bd', 'DELETE', 'tb_access_write_cutover'],
     ])
     expect(specs.every(s => /^BEGIN .* END$/.test(s.body) && s.body.includes('SIGNAL SQLSTATE'))).toBe(true)
+  })
+
+  it('o corpo esperado é o da ÚLTIMA migration que cria cada gatilho (AUTH.E2.P7.T7: a 004, com a lista positiva da conta de migração)', () => {
+    const bu = specs.find(s => s.name === 'trg_access_write_cutover_bu')!
+    expect(bu.body).toContain("CAST(SUBSTRING_INDEX(USER(), '@', 1) AS BINARY) NOT IN ('auth_api_migration')")
+    expect(bu.body).not.toContain("= 'auth_api'")
+    // numa pasta só com a 003, o corpo é o dela (a regra é "a última", não "a 004")
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-api-cutover-specs-'))
+    try {
+      fs.copyFileSync(path.join(MIGRATIONS_DIR, CUTOVER_MIGRATION_FILE), path.join(dir, CUTOVER_MIGRATION_FILE))
+      const only003 = cutoverTriggerSpecs(dir).find(s => s.name === 'trg_access_write_cutover_bu')!
+      expect(only003.body).toContain("SUBSTRING_INDEX(USER(), '@', 1) = 'auth_api'")
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('normalizeTriggerBody: comentário e espaço fora; literal intacto', () => {
@@ -135,7 +155,8 @@ describe('sonda do fato da janela no boot', () => {
 
   it('gatilho com o CORPO de outra versão (o SIGNAL sob um IF que nunca vale) ou noutro evento/tempo: não sobe', async () => {
     const t = realTriggers()
-    t[1] = { ...t[1], body: t[1].body.replace("= 'auth_api'", "= 'ninguem'") }
+    t[1] = { ...t[1], body: t[1].body.replace("NOT IN ('auth_api_migration')", "NOT IN ('ninguem')") }
+    expect(t[1].body).toContain("('ninguem')")
     t[2] = { ...t[2], timing: 'AFTER' }
     expect(await accessWriteCutoverProblems(fakeDb({ triggers: t, checks: allChecks }) as any)).toEqual([
       'trg_access_write_cutover_bu diferente (o corpo não é o da migration)',

@@ -9,6 +9,7 @@ import { withAccessWrite } from '../access-write/with-access-write'
 import { installTenantWriters, TENANT_WRITER_PROCEDURES } from '../ops/tenant-writers'
 import { lockLicense, upsertLicense, insertMissingLicenses, setUserPrivileges } from '../tenant-write/tenant-write.repository'
 import VECTOR from '../db/tenant-schema.vector.json'
+import { writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 7 — as PROCEDURES da D-AU26 ao vivo, em DESCARTÁVEIS: o instalador põe as procedures em duas casas
@@ -75,7 +76,7 @@ describe('procedures da D-AU26 em descartáveis', () => {
     expect(await errOf(root.query(`CALL \`${HOUSE}\`.sp_license_upsert(?, 1, 5, 'S')`, [CLI])))
       .toEqual({ errno: 1644, message: 'ACCESS_WRITE_CUTOVER_PENDING' })
     // a casa com o fato gravado chama a procedure da casa SEM ele: o sinal vira 409 pelo nome
-    await root.query(`UPDATE \`${HOUSE}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, uma vez
+    await writeCutoverFact(HOUSE)   // o ATO, uma vez — pela conta de migração (a 004)
     const pool = createAuthPool(cfg(HOUSE))
     try {
       await expect(withAccessWrite(c => c.query(`CALL \`${HOUSE_PROD}\`.sp_license_upsert('setes_x', 1, 5, 'S')`), pool))

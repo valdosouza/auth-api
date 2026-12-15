@@ -1,9 +1,12 @@
 import type { Connection } from 'mysql2/promise'
+import { MIGRATION_ACCOUNT } from '../db/migration-account'
 
 /**
  * O ATO da credencial (auth-api:AUTH.E2.P2; D-AU5, D-AU11, D-AU15; PADROES_BANCO §11 regra 10): copia a credencial e as filhas do banco
- * central do produto (origem — `setes_central`) para o `auth_api` (destino), numa transação ÚNICA de uma conexão administrativa que
- * alcança os dois bancos (mesma instância — D-F9). Roda de verdade só na janela da A2 (AUTH.E2.P7), com o setes-api parado.
+ * central do produto (origem — `setes_central`) para o `auth_api` (destino), numa transação ÚNICA de uma conexão que alcança os dois
+ * bancos (mesma instância — D-F9): a da conta de MIGRAÇÃO `auth_api_migration` (AUTH.E2.P7.T7, D-AU50 (2) — a única conta da auth-api que
+ * lê `tb_user.password`; outra conta é recusada pelo `CURRENT_USER()` antes de qualquer leitura). Roda de verdade só na janela da A2
+ * (AUTH.E2.P7), com o setes-api parado.
  *
  *  - O 1º comando TRAVA as linhas da origem (FOR UPDATE) — o retrato do REPEATABLE READ nasce depois da trava (§9 regra 2).
  *    ⚠️ O ENSAIO (padrão) trava igual: rodado contra o `setes_central` com o setes-api no ar, segura logins e recuperações enquanto dura.
@@ -33,6 +36,55 @@ export const CHILD_COLUMNS: Record<ChildTable, readonly string[]> = {
   tb_user_password_reset_notice: ['tb_user_id', 'seq', 'kind', 'created_at', 'updated_at', 'deleted'],
   tb_user_login_failure:         ['tb_user_id', 'seq', 'created_at', 'updated_at', 'deleted'],
   tb_user_login_block_notice:    ['tb_user_id', 'seq', 'created_at', 'updated_at', 'deleted'],
+}
+
+/**
+ * O que o ato LÊ no central (escolha 13 da ficha do P7): a fonte das leituras (`credentialActReads`) e do GRANT por coluna da conta de
+ * migração (`ops/grants.sql` §1b; cerca `central-grant-fence.test.ts`). Molde `CENTRAL_READS` (`src/login/central-readiness.ts`).
+ */
+export const CREDENTIAL_ACT_READS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  tb_user:               ['id', 'password', 'password_set_at', 'password_author_role', 'deleted'],
+  tb_entity_has_mailing: ['tb_entity_id', 'tb_mailing_id', 'tb_mailing_group_id', 'deleted'],
+  tb_mailing:            ['id', 'email', 'deleted'],
+  ...CHILD_COLUMNS,
+})
+
+export interface CredentialActReads {
+  users: string
+  mails: string
+  duplicates: string
+  children: Record<ChildTable, string>
+}
+
+/**
+ * O SQL das leituras do ato na origem [src] (já entre crases), com as MESMAS travas do ato. [probe] põe `LIMIT 0` antes da trava: o
+ * `npm run test:grants` roda as leituras pela conta de migração no `setes_central` do dev, numa transação desfeita, sem ler linha — a falta
+ * de permissão aparece antes da janela.
+ */
+export function credentialActReads(src: string, probe = false): CredentialActReads {
+  const lim = probe ? ' LIMIT 0' : ''
+  const cols = (t: string) => CREDENTIAL_ACT_READS[t].map(c => `\`${c}\``).join(', ')
+  return {
+    users: `SELECT ${cols('tb_user')} FROM ${src}.\`tb_user\`
+        WHERE \`password\` IS NOT NULL ORDER BY \`id\`${lim} FOR UPDATE`,
+    mails: `SELECT ehm.\`tb_entity_id\` AS id, m.\`email\`
+           FROM ${src}.\`tb_entity_has_mailing\` ehm
+           JOIN ${src}.\`tb_mailing\` m ON (m.\`id\` = ehm.\`tb_mailing_id\`)
+          WHERE ehm.\`tb_mailing_group_id\` = 2 AND ehm.\`deleted\` = 'N' AND m.\`deleted\` = 'N' AND ehm.\`tb_entity_id\` IN (?)
+          ORDER BY ehm.\`tb_entity_id\`, m.\`id\`${lim}
+          LOCK IN SHARE MODE`,
+    // duplicidade entre VIVAS na colação do destino (caixa, acento, espaço final) — o banco decide, não o JavaScript
+    duplicates: `SELECT GROUP_CONCAT(DISTINCT u.\`id\` ORDER BY u.\`id\`) AS ids
+           FROM ${src}.\`tb_user\` u
+           JOIN ${src}.\`tb_entity_has_mailing\` ehm ON (ehm.\`tb_entity_id\` = u.\`id\`)
+           JOIN ${src}.\`tb_mailing\` m ON (m.\`id\` = ehm.\`tb_mailing_id\`)
+          WHERE u.\`password\` IS NOT NULL AND u.\`deleted\` = 'N'
+            AND ehm.\`tb_mailing_group_id\` = 2 AND ehm.\`deleted\` = 'N' AND m.\`deleted\` = 'N'
+          GROUP BY CONVERT(m.\`email\` USING utf8mb4) COLLATE utf8mb4_unicode_ci
+         HAVING COUNT(DISTINCT u.\`id\`) > 1${lim}`,
+    children: Object.fromEntries(CHILD_TABLES.map(t => [t,
+      `SELECT ${cols(t)} FROM ${src}.\`${t}\` ORDER BY \`tb_user_id\`, \`seq\`${lim} FOR UPDATE`])) as Record<ChildTable, string>,
+  }
 }
 
 export const HASH_SHAPE = /^(scrypt\$N=[0-9]{1,7},r=[0-9]{1,2},p=[0-9]{1,2}\$[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{43}=|[0-9A-Fa-f]{32})$/
@@ -168,6 +220,12 @@ export async function migrateCredentials(
 ): Promise<MigrationReport> {
   if (!SOURCE_DB_RE.test(opts.sourceDb)) throw new Error(`Banco de origem inválido: ${opts.sourceDb}`)
   const src = q(opts.sourceDb), dst = q(opts.targetDb)
+  // D-AU50 (2): só a conta de migração roda o ato — a única da auth-api com o SELECT da senha antiga e a única que os gatilhos da 004
+  // dispensam do carimbo com a variável ligada (a administrativa seria carimbada e a re-sincronia acabaria na 1ª rodada)
+  const [[who]] = await conn.query<any[]>('SELECT CURRENT_USER() AS me')
+  if (String(who?.me ?? '').split('@')[0] !== MIGRATION_ACCOUNT) {
+    throw new Error(`O ato da credencial roda só com a conta ${MIGRATION_ACCOUNT} (D-AU50); esta conexão é ${String(who?.me ?? '?')} — nada lido`)
+  }
   // a sessão do ato: os gatilhos do auth_api não carimbam a cópia e deixam a re-sincronia corrigir — só AQUI (cerca de código)
   await conn.query('SET @auth_credential_resync = 1')
   try {
@@ -178,34 +236,18 @@ export async function migrateCredentials(
 }
 
 async function runAct(conn: Connection, src: string, dst: string, commit: boolean): Promise<MigrationReport> {
+  const reads = credentialActReads(src)
   await conn.beginTransaction()
   try {
     // 1. trava as contas com senha da origem — 1º comando da transação
-    const [users] = await conn.query<any[]>(
-      `SELECT id, password, password_set_at, password_author_role, deleted FROM ${src}.\`tb_user\`
-        WHERE password IS NOT NULL ORDER BY id FOR UPDATE`)
+    const [users] = await conn.query<any[]>(reads.users)
     const ids = users.map(u => Number(u.id))
     const emailsById = new Map<number, string[]>()
     let liveDuplicates: number[][] = []
     if (ids.length) {
-      const [mails] = await conn.query<any[]>(
-        `SELECT ehm.tb_entity_id AS id, m.email
-           FROM ${src}.\`tb_entity_has_mailing\` ehm
-           JOIN ${src}.\`tb_mailing\` m ON (m.id = ehm.tb_mailing_id)
-          WHERE ehm.tb_mailing_group_id = 2 AND ehm.deleted = 'N' AND m.deleted = 'N' AND ehm.tb_entity_id IN (?)
-          ORDER BY ehm.tb_entity_id, m.id
-          LOCK IN SHARE MODE`, [ids])
+      const [mails] = await conn.query<any[]>(reads.mails, [ids])
       for (const r of mails) emailsById.set(Number(r.id), [...(emailsById.get(Number(r.id)) ?? []), String(r.email)])
-      // duplicidade entre VIVAS na colação do destino (caixa, acento, espaço final) — o banco decide, não o JavaScript
-      const [dups] = await conn.query<any[]>(
-        `SELECT GROUP_CONCAT(DISTINCT u.id ORDER BY u.id) AS ids
-           FROM ${src}.\`tb_user\` u
-           JOIN ${src}.\`tb_entity_has_mailing\` ehm ON (ehm.tb_entity_id = u.id)
-           JOIN ${src}.\`tb_mailing\` m ON (m.id = ehm.tb_mailing_id)
-          WHERE u.password IS NOT NULL AND u.deleted = 'N'
-            AND ehm.tb_mailing_group_id = 2 AND ehm.deleted = 'N' AND m.deleted = 'N'
-          GROUP BY CONVERT(m.email USING utf8mb4) COLLATE utf8mb4_unicode_ci
-         HAVING COUNT(DISTINCT u.id) > 1`)
+      const [dups] = await conn.query<any[]>(reads.duplicates)
       liveDuplicates = dups.map(d => String(d.ids).split(',').map(Number))
     }
     const accounts: SourceAccount[] = users.map(u => ({
@@ -262,7 +304,7 @@ async function runAct(conn: Connection, src: string, dst: string, commit: boolea
     const expectedChildren: Record<string, number> = {}
     for (const t of CHILD_TABLES) {
       const cols = CHILD_COLUMNS[t]
-      const [srcRows] = await conn.query<any[]>(`SELECT ${cols.map(c => `\`${c}\``).join(', ')} FROM ${src}.\`${t}\` ORDER BY tb_user_id, seq FOR UPDATE`)
+      const [srcRows] = await conn.query<any[]>(reads.children[t])
       const [dstRows] = await conn.query<any[]>(`SELECT ${cols.map(c => `\`${c}\``).join(', ')} FROM ${dst}.\`${t}\` ORDER BY tb_user_id, seq FOR UPDATE`)
       const key = (r: any) => `${r.tb_user_id}:${r.seq}`
       const srcMap = new Map(srcRows.filter(r => migrating.has(Number(r.tb_user_id))).map(r => [key(r), r]))

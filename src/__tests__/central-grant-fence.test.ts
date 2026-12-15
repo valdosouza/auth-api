@@ -1,19 +1,28 @@
 import fs from 'fs'
 import path from 'path'
 import { CENTRAL_READS, CENTRAL_WRITES } from '../login/central-readiness'
+import { CREDENTIAL_ACT_READS } from '../migration/credentials'
 
 /**
  * Cerca do GRANT no banco central (auth-api:AUTH.E2.P3; molde D-AU12): toda tabela/coluna que o login LÊ ou ESCREVE em `setes_central` está no
- * `ops/grants.sql`, por coluna; e o GRANT nunca alcança a senha antiga (D-AU14) nem schema de cliente.
+ * `ops/grants.sql`, por coluna; e o GRANT nunca alcança a senha antiga (D-AU14) nem schema de cliente. Desde o AUTH.E2.P7.T7 (D-AU50) a
+ * conferência é POR CONTA: a do serviço (`auth_api`) com CENTRAL_READS ∪ CENTRAL_WRITES; a de migração (`auth_api_migration`) com o que o
+ * ato da credencial lê (CREDENTIAL_ACT_READS — a única que alcança a senha antiga, D-AU50 (2)); a de teste sem DDL (`auth_api_adv_exec`)
+ * sem nada no central.
  */
 const ROOT = path.resolve(__dirname, '..', '..')
 const sql = fs.readFileSync(path.join(ROOT, 'ops', 'grants.sql'), 'utf8').replace(/--[^\n]*/g, '')
 const statements = sql.split(';').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
 const grants = statements.filter(s => /^GRANT /i.test(s))
+const SERVICE = "'auth_api'@'%'"
+const MIGRATION = "'auth_api_migration'@'%'"
+const EXEC = "'auth_api_adv_exec'@'%'"
+const to = (account: string) => (g: string) => g.endsWith(` TO ${account}`)
 
-function grantsOn(table: string): string[] {
-  return grants.filter(g => g.includes(`\`setes_central\`.\`${table}\``))
+function grantsOn(table: string, account = SERVICE): string[] {
+  return grants.filter(g => g.includes(`\`setes_central\`.\`${table}\``) && to(account)(g))
 }
+const centralTables = (gs: string[]) => [...new Set(gs.flatMap(g => [...g.matchAll(/`setes_central`\.`([a-z_]+)`/g)].map(m => m[1])))].sort()
 function columnsIn(g: string, priv: 'SELECT' | 'INSERT' | 'UPDATE'): string[] | 'ALL' | null {
   const m = new RegExp(`${priv}\\s*\\(([^)]*)\\)`, 'i').exec(g)
   if (m) return m[1].split(',').map(c => c.replace(/`/g, '').trim())
@@ -51,8 +60,9 @@ describe('GRANT da auth-api no banco central (invariante do P4)', () => {
       .map(g => /`setes_central`\.`([a-z_]+)`/.exec(g)![1])
     expect(sorted([...new Set(written)])).toEqual(WRITE_TABLES)
   })
-  it('nenhum GRANT central: ALL, DELETE, escrita em tb_user, a senha antiga ou as filhas antigas', () => {
-    const central = grants.filter(g => /setes_central/.test(g))
+  it('nenhum GRANT central fora da conta de migração: ALL, DELETE, escrita em tb_user, a senha antiga ou as filhas antigas', () => {
+    const central = grants.filter(g => /setes_central/.test(g) && !to(MIGRATION)(g))
+    expect(central.length).toBeGreaterThan(0)
     for (const g of central) {
       expect(g).not.toMatch(/`password`|activation_key|password_set_at|password_author_role/)
       expect(g).not.toMatch(/tb_user_password_reset|tb_user_login_/)
@@ -87,8 +97,35 @@ describe('GRANT da auth-api no banco central (invariante do P4)', () => {
     const sync = statements.filter(s => /auth_api_adv_sync/.test(s) && /^GRANT/.test(s))
     expect(sync).toEqual(["GRANT SELECT, INSERT, UPDATE ON `auth\\_api\\_adv%`.* TO 'auth_api_adv_sync'@'%'"])
   })
-  it('as tabelas centrais do GRANT são exatamente as do código', () => {
-    const inGrant = new Set(grants.flatMap(g => [...g.matchAll(/`setes_central`\.`([a-z_]+)`/g)].map(m => m[1])))
-    expect([...inGrant].sort()).toEqual([...new Set([...Object.keys(CENTRAL_READS), ...Object.keys(CENTRAL_WRITES)])].sort())
+  it('as tabelas centrais do GRANT, por conta, são exatamente as do código', () => {
+    const others = grants.filter(g => !to(SERVICE)(g) && !to(MIGRATION)(g))
+    expect(centralTables(grants.filter(to(SERVICE)))).toEqual([...new Set([...Object.keys(CENTRAL_READS), ...Object.keys(CENTRAL_WRITES)])].sort())
+    expect(centralTables(grants.filter(to(MIGRATION)))).toEqual(Object.keys(CREDENTIAL_ACT_READS).sort())
+    expect(centralTables(others)).toEqual([])
+  })
+})
+
+describe('as contas do AUTH.E2.P7.T7 (D-AU50)', () => {
+  it('a do serviço: no banco da casa só SELECT, INSERT, UPDATE, DELETE e EXECUTE — sem ALL, DDL nem TRIGGER (o ALL de antes só no comentário da janela)', () => {
+    const house = grants.filter(g => / ON `auth_api`\.\* /.test(g) && to(SERVICE)(g))
+    expect(house).toEqual(["GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON `auth_api`.* TO 'auth_api'@'%'"])
+    expect(fs.readFileSync(path.join(ROOT, 'ops', 'grants.sql'), 'utf8')).toMatch(/--\s+REVOKE ALL PRIVILEGES ON `auth_api`\.\* FROM 'auth_api'@'%';/)
+  })
+  it('a de migração: ALL no banco da casa e nas cópias, e no central só o SELECT por coluna do ato da credencial, igual à CREDENTIAL_ACT_READS', () => {
+    const mine = grants.filter(to(MIGRATION))
+    expect(mine.filter(g => !/setes_central/.test(g))).toEqual([
+      "GRANT ALL PRIVILEGES ON `auth_api`.* TO 'auth_api_migration'@'%'",
+      "GRANT ALL PRIVILEGES ON `auth\\_api\\_adv%`.* TO 'auth_api_migration'@'%'",
+    ])
+    for (const [table, cols] of Object.entries(CREDENTIAL_ACT_READS)) {
+      const gs = grantsOn(table, MIGRATION)
+      expect([table, gs.length]).toEqual([table, 1])
+      expect([table, gs[0]]).toEqual([table, expect.stringMatching(/^GRANT SELECT \(/)])
+      expect([table, sorted(columnsIn(gs[0], 'SELECT') as string[])]).toEqual([table, sorted(cols)])
+    }
+    expect(mine.some(g => /setes\\?_%|`setes_central`\.\*/.test(g))).toBe(false)
+  })
+  it('a de teste sem DDL: só SELECT, INSERT, UPDATE e DELETE nas cópias — nada no central, no banco da casa nem nos clientes', () => {
+    expect(grants.filter(to(EXEC))).toEqual(["GRANT SELECT, INSERT, UPDATE, DELETE ON `auth\\_api\\_adv%`.* TO 'auth_api_adv_exec'@'%'"])
   })
 })

@@ -9,6 +9,7 @@ import { waitForPendingInviteNotices } from '../link/invite-notice'
 import {
   admitByEmail, admitActor, editUser, saveInstitutionLinks, withdrawUserInvite, fetchUsers, UserScope,
 } from '../users/users.service'
+import { writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 9 — o `admitUser` e o vínculo AO VIVO, em DESCARTÁVEIS (nunca `setes_central` real):
@@ -100,7 +101,7 @@ describe('o admitUser e o vínculo ao vivo (central falso)', () => {
       .toEqual({ status: 409, code: 'ACCESS_WRITE_CUTOVER_PENDING' })
     expect(await credential(80)).toEqual([])
     expect(await links(80)).toEqual([])
-    await root.query(`UPDATE \`${AUTH}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, uma vez
+    await writeCutoverFact(AUTH)   // o ATO, uma vez — pela conta de migração (a 004)
   })
 
   it('1ª chamada com e-mail novo → 409 ACTOR_REQUIRED sem gravar; 2ª chamada → credencial (papel A) + vínculo ACEITO (D-UC14)', async () => {

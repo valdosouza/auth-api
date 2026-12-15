@@ -8,12 +8,18 @@ import { assertCredentialDomainEnforced } from '../db/credential-schema'
 import { STRICT_SESSION_SQL } from 'setes-db/session'
 import { migrateCredentials, CHILD_TABLES } from '../migration/credentials'
 import { boot } from '../boot'
+import { migrationConnection, migrationEnv } from '../test-setup/live-accounts'
 
 /**
  * AUTH.E2.P2 — suíte AO VIVO em descartáveis: o destino `auth_api_adv_p2_<tag>_dst` (pelas migrations) e uma ORIGEM falsa
  * `auth_api_adv_p2_<tag>_src` com as tabelas de `setes_central` copiadas só na ESTRUTURA (`CREATE TABLE … LIKE` — nenhuma linha lida,
- * nenhuma escrita em setes_central). Roda com `npm run test:live` (usuário administrativo do dev).
+ * nenhuma escrita em setes_central). Roda com `npm run test:live`. A conta ADMINISTRATIVA do dev prepara e limpa a origem e cria e apaga as
+ * cópias; o ATO e as gravações de manutenção no destino com `@auth_credential_resync = 1` são da conta de MIGRAÇÃO `auth_api_migration`
+ * (AUTH.E2.P7.T7, D-AU50 (2): a única que os gatilhos da 004 dispensam do carimbo e a única que o ato aceita).
  */
+// AUTH.E2.P7.T7: a 004 refaz os 15 gatilhos (30 DDL) — cada banco novo leva segundos a mais; com a máquina cheia, mais que os 5 s do jest
+jest.setTimeout(60_000)
+
 const admin = { user: process.env.AUTH_LIVE_ADMIN_USER ?? '', password: process.env.AUTH_LIVE_ADMIN_PASSWORD ?? '' }
 const host = process.env.DB_HOST ?? '127.0.0.1'
 const port = Number(process.env.DB_PORT ?? 3306)
@@ -32,6 +38,8 @@ const hmac = (user: number, seq: number, hash: string, email: string, code: stri
 
 let root: Connection
 let ato: Connection
+/** A conexão de MANUTENÇÃO do destino (a limpeza e o estado montado à mão): a conta de migração com a variável do ato ligada. */
+let mnt: Connection
 
 async function run(commit: boolean) {
   return migrateCredentials(ato, { sourceDb: SRC, targetDb: DST, commit })
@@ -45,7 +53,6 @@ beforeAll(async () => {
   if (!admin.user) throw new Error('AUTH_LIVE_ADMIN_USER ausente no .env')
   root = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, dateStrings: true, multipleStatements: false })
   await root.query(`SET time_zone = '+00:00'`)
-  await root.query('SET @auth_credential_resync = 1')   // a conexão de manutenção do teste (limpeza) — como o ato
   await root.query(`CREATE DATABASE \`${SRC}\` CHARACTER SET utf8mb4`)
   for (const t of ['tb_user', 'tb_mailing', 'tb_entity_has_mailing', ...CHILD_TABLES]) {
     await root.query(`CREATE TABLE \`${SRC}\`.\`${t}\` LIKE \`setes_central\`.\`${t}\``)
@@ -73,13 +80,15 @@ beforeAll(async () => {
   // o setes-api grava updated_at = NOW() em toda escrita das filhas (auth.repository.ts) — a origem falsa também (re-gate socrático N1)
   for (const t of CHILD_TABLES) await root.query(`UPDATE \`${SRC}\`.\`${t}\` SET updated_at = created_at`)
   await runMigrations(cfg(DST))
-  ato = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, timezone: 'Z', dateStrings: true })
-  await ato.query(`SET time_zone = '+00:00'`)
+  ato = await migrationConnection()
   await ato.query(STRICT_SESSION_SQL)
+  mnt = await migrationConnection()
+  await mnt.query('SET @auth_credential_resync = 1')   // a conexão de manutenção do teste (limpeza) — como o ato
 })
 
 afterAll(async () => {
   await ato?.end()
+  await mnt?.end()
   for (const db of [SRC, DST, NEG]) {
     if (!/^auth_api_adv_p2_[0-9a-f]{6}_(src|dst|neg)$/.test(db)) throw new Error(`recusa apagar ${db}`)
     await root.query(`DROP DATABASE IF EXISTS \`${db}\``)
@@ -94,28 +103,28 @@ describe('002 — o domínio da credencial no motor', () => {
   })
 
   it('o boot real sobe sobre a 002', async () => {
-    const { pool } = await boot({ DB_HOST: host, DB_PORT: String(port), DB_USER: admin.user, DB_PASSWORD: admin.password, AUTH_DB_NAME: DST })
+    const { pool } = await boot({ DB_HOST: host, DB_PORT: String(port), DB_USER: admin.user, DB_PASSWORD: admin.password, AUTH_DB_NAME: DST, ...migrationEnv() })
     await pool.end()
   })
 
   it('UNIQUE só entre vivas, e-mail imutável, filha só com credencial — tudo desfeito', async () => {
-    await root.beginTransaction()
+    await mnt.beginTransaction()
     try {
-      const ins = (id: number, email: string, deleted: string) => root.query(
+      const ins = (id: number, email: string, deleted: string) => mnt.query(
         `INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at, deleted) VALUES (?, ?, ?, UTC_TIMESTAMP(), ?)`,
         [id, email, MD5_2, deleted])
       await ins(901, 'x@t.com', 'N')
       await ins(902, 'x@t.com', 'S')
       await ins(903, 'X@T.COM', 'S')
       await expect(ins(904, 'X@t.com', 'N')).rejects.toMatchObject({ code: 'ER_DUP_ENTRY' })
-      await expect(root.query(`UPDATE \`${DST}\`.tb_user_credential SET login_email = 'X@t.com' WHERE tb_user_id = 901`))
+      await expect(mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET login_email = 'X@t.com' WHERE tb_user_id = 901`))
         .rejects.toMatchObject({ sqlState: '45000' })
-      await root.query(`UPDATE \`${DST}\`.tb_user_credential SET deleted = 'S' WHERE tb_user_id = 901`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET deleted = 'S' WHERE tb_user_id = 901`)
       await ins(905, 'x@t.com', 'N')   // a viva saiu: o e-mail volta a ficar livre entre vivas
-      await expect(root.query(`INSERT INTO \`${DST}\`.tb_user_login_failure (tb_user_id, seq, created_at) VALUES (999, 1, UTC_TIMESTAMP())`))
+      await expect(mnt.query(`INSERT INTO \`${DST}\`.tb_user_login_failure (tb_user_id, seq, created_at) VALUES (999, 1, UTC_TIMESTAMP())`))
         .rejects.toMatchObject({ code: 'ER_NO_REFERENCED_ROW_2' })
     } finally {
-      await root.rollback()
+      await mnt.rollback()
     }
   })
 
@@ -191,9 +200,9 @@ describe('o ato falha alto e não grava nada', () => {
   }
 
   it('a auth-api já escreveu (updated_at) — a re-sincronia acabou', async () => {
-    await root.query(`UPDATE \`${DST}\`.tb_user_credential SET updated_at = UTC_TIMESTAMP() WHERE tb_user_id = 1`)
+    await mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET updated_at = UTC_TIMESTAMP() WHERE tb_user_id = 1`)
     try { await expectRefused(/já escreveu/) } finally {
-      await root.query(`UPDATE \`${DST}\`.tb_user_credential SET updated_at = NULL WHERE tb_user_id = 1`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET updated_at = NULL WHERE tb_user_id = 1`)
     }
   })
 
@@ -241,21 +250,21 @@ describe('re-sincronia só anda para frente nas filhas (gate socrático, achado 
     expect(await Promise.all(['tb_user_credential', ...CHILD_TABLES].map(t => count(t)))).toEqual(before)
   }
   it('código com mais tentativas erradas no destino (a auth-api julgou) — não zera', async () => {
-    await root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET failed_attempts = 9 WHERE tb_user_id = 1 AND seq = 2`)
+    await mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET failed_attempts = 9 WHERE tb_user_id = 1 AND seq = 2`)
     try { await refusedKeepingCounts(/failed_attempts do destino à frente/) } finally {
-      await root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET failed_attempts = 3 WHERE tb_user_id = 1 AND seq = 2`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET failed_attempts = 3 WHERE tb_user_id = 1 AND seq = 2`)
     }
   })
   it('código usado no destino (a auth-api consumiu) — não reabre', async () => {
-    await root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET used_at = '2026-11-15 13:00:00' WHERE tb_user_id = 1 AND seq = 2`)
+    await mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET used_at = '2026-11-15 13:00:00' WHERE tb_user_id = 1 AND seq = 2`)
     try { await refusedKeepingCounts(/used_at do destino/) } finally {
-      await root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET used_at = NULL WHERE tb_user_id = 1 AND seq = 2`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET used_at = NULL WHERE tb_user_id = 1 AND seq = 2`)
     }
   })
   it('falha de login divergente (fato imutável)', async () => {
-    await root.query(`UPDATE \`${DST}\`.tb_user_login_failure SET created_at = '2026-11-15 11:58:01' WHERE tb_user_id = 2 AND seq = 1`)
+    await mnt.query(`UPDATE \`${DST}\`.tb_user_login_failure SET created_at = '2026-11-15 11:58:01' WHERE tb_user_id = 2 AND seq = 1`)
     try { await refusedKeepingCounts(/fato imutável/) } finally {
-      await root.query(`UPDATE \`${DST}\`.tb_user_login_failure SET created_at = '2026-11-15 11:58:00' WHERE tb_user_id = 2 AND seq = 1`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_login_failure SET created_at = '2026-11-15 11:58:00' WHERE tb_user_id = 2 AND seq = 1`)
     }
   })
   it('o código usado NA ORIGEM (antes da janela) ainda anda para frente', async () => {
@@ -323,7 +332,7 @@ describe('guardas no motor (gate adversarial do P2) — uma conexão de APLICAÇ
       const [[h]] = await root.query<any[]>(`SELECT password_hash FROM \`${DST}\`.tb_user_credential WHERE tb_user_id = 2`)
       expect(h.password_hash).toBe(MD5_3)
     } finally {
-      await root.query(`UPDATE \`${DST}\`.tb_user_credential SET password_hash = ?, updated_at = NULL WHERE tb_user_id = 2`, [SCRYPT1])
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET password_hash = ?, updated_at = NULL WHERE tb_user_id = 2`, [SCRYPT1])
     }
   })
 
@@ -337,9 +346,9 @@ describe('guardas no motor (gate adversarial do P2) — uma conexão de APLICAÇ
   })
 
   it('código anulado no destino não volta a valer', async () => {
-    await root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET deleted = 'S' WHERE tb_user_id = 1 AND seq = 2`)
+    await mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET deleted = 'S' WHERE tb_user_id = 1 AND seq = 2`)
     try { await expect(run(true)).rejects.toThrow(/anulado não volta/) } finally {
-      await root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET deleted = 'N', updated_at = NULL WHERE tb_user_id = 1 AND seq = 2`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET deleted = 'N', updated_at = NULL WHERE tb_user_id = 1 AND seq = 2`)
     }
   })
 
@@ -352,6 +361,18 @@ describe('guardas no motor (gate adversarial do P2) — uma conexão de APLICAÇ
     await run(false)
     const [[v]] = await ato.query<any[]>('SELECT @auth_credential_resync AS v')
     expect(v.v).toBeNull()
+  })
+
+  it('o ato pela conta ADMINISTRATIVA é recusado antes de qualquer leitura (AUTH.E2.P7.T7, D-AU50 (2))', async () => {
+    const adm = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, timezone: 'Z', dateStrings: true })
+    try {
+      await expect(migrateCredentials(adm, { sourceDb: SRC, targetDb: DST, commit: true })).rejects.toThrow(/roda só com a conta auth_api_migration/)
+      const [[v]] = await adm.query<any[]>('SELECT @auth_credential_resync AS v')
+      expect(v.v).toBeNull()                                   // recusou antes de ligar a variável
+    } finally {
+      await adm.end()
+    }
+    expect((await run(false)).credentials).toMatchObject({ inserted: 0, updated: 0 })
   })
 
   it('o boot recusa um banco sem o gatilho de carimbo', async () => {
@@ -372,18 +393,18 @@ describe('re-gate adversarial: dono imutável, TRUNCATE e a conta da aplicação
   const servicePw = process.env.AUTH_LIVE_SERVICE_PASSWORD ?? ''
 
   it('o dono da credencial não muda (tomar conta por bug de escritor)', async () => {
-    await expect(root.query(`UPDATE \`${DST}\`.tb_user_credential SET tb_user_id = 99 WHERE tb_user_id = 3`)).rejects.toMatchObject({ sqlState: '45000' })
-    await expect(root.query(`UPDATE \`${DST}\`.tb_user_password_reset SET seq = 9 WHERE tb_user_id = 1 AND seq = 1`)).rejects.toMatchObject({ sqlState: '45000' })
+    await expect(mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET tb_user_id = 99 WHERE tb_user_id = 3`)).rejects.toMatchObject({ sqlState: '45000' })
+    await expect(mnt.query(`UPDATE \`${DST}\`.tb_user_password_reset SET seq = 9 WHERE tb_user_id = 1 AND seq = 1`)).rejects.toMatchObject({ sqlState: '45000' })
   })
 
   it('o banco recusa e-mail de login com caractere de controle', async () => {
-    await expect(root.query(`INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at) VALUES (89, 'ctl@t.com\t', ?, UTC_TIMESTAMP())`, [MD5_2]))
+    await expect(mnt.query(`INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at) VALUES (89, 'ctl@t.com\t', ?, UTC_TIMESTAMP())`, [MD5_2]))
       .rejects.toMatchObject({ errno: 4025 })
   })
 
   it('o banco recusa e-mail com controle Unicode, espaço invisível e borda com espaço (3ª rodada, B2)', async () => {
     for (const [i, email] of [['a\u0085@t.com'], ['a\u2028@t.com'], ['a\u200B@t.com'], ['a\u00A0@t.com'], [' a@t.com']].entries()) {
-      await expect(root.query(`INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP())`,
+      await expect(mnt.query(`INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP())`,
         [90 + i, email, MD5_2])).rejects.toMatchObject({ errno: 4025 })
     }
   })
@@ -399,12 +420,12 @@ describe('re-gate adversarial: dono imutável, TRUNCATE e a conta da aplicação
       await expect(svc.query('DELETE FROM tb_user_login_failure WHERE tb_user_id = 2')).rejects.toMatchObject({ sqlState: '45000' })
     } finally {
       await svc.end()
-      await root.query(`UPDATE \`${DST}\`.tb_user_credential SET updated_at = NULL WHERE tb_user_id = 1`)
+      await mnt.query(`UPDATE \`${DST}\`.tb_user_credential SET updated_at = NULL WHERE tb_user_id = 1`)
     }
   })
 
   it('o boot real com a conta auth_api passa (as sondas provam que a variável não a solta)', async () => {
-    const { pool } = await boot({ DB_HOST: host, DB_PORT: String(port), DB_USER: 'auth_api', DB_PASSWORD: servicePw, AUTH_DB_NAME: DST })
+    const { pool } = await boot({ DB_HOST: host, DB_PORT: String(port), DB_USER: 'auth_api', DB_PASSWORD: servicePw, AUTH_DB_NAME: DST, ...migrationEnv() })
     await pool.end()
   })
 
@@ -417,7 +438,7 @@ describe('re-gate adversarial: dono imutável, TRUNCATE e a conta da aplicação
       expect(await count('tb_user_login_failure')).toBe(0)
     } finally {
       for (const r of saved) {
-        await root.query(`INSERT INTO \`${DST}\`.tb_user_login_failure (tb_user_id, seq, created_at, updated_at, deleted) VALUES (?, ?, ?, NULL, ?)`,
+        await mnt.query(`INSERT INTO \`${DST}\`.tb_user_login_failure (tb_user_id, seq, created_at, updated_at, deleted) VALUES (?, ?, ?, NULL, ?)`,
           [r.tb_user_id, r.seq, r.created_at, r.deleted])
       }
     }
@@ -443,12 +464,12 @@ describe('por último — linhas a mais no destino (nada se apaga, nem no teste:
     expect(await Promise.all(['tb_user_credential', ...CHILD_TABLES].map(t => count(t)))).toEqual(before)
   }
   it('filha no destino sem par na origem', async () => {
-    await root.query(`INSERT INTO \`${DST}\`.tb_user_login_failure (tb_user_id, seq, created_at) VALUES (1, 50, UTC_TIMESTAMP())`)
+    await mnt.query(`INSERT INTO \`${DST}\`.tb_user_login_failure (tb_user_id, seq, created_at) VALUES (1, 50, UTC_TIMESTAMP())`)
     await expectRefused(/tb_user_login_failure sem par/)
-    await expect(root.query(`DELETE FROM \`${DST}\`.tb_user_login_failure WHERE tb_user_id = 1 AND seq = 50`)).rejects.toMatchObject({ sqlState: '45000' })
+    await expect(mnt.query(`DELETE FROM \`${DST}\`.tb_user_login_failure WHERE tb_user_id = 1 AND seq = 50`)).rejects.toMatchObject({ sqlState: '45000' })
   })
   it('credencial no destino sem par na origem', async () => {
-    await root.query(`INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at) VALUES (77, 'orfa@t.com', ?, UTC_TIMESTAMP())`, [MD5_2])
+    await mnt.query(`INSERT INTO \`${DST}\`.tb_user_credential (tb_user_id, login_email, password_hash, created_at) VALUES (77, 'orfa@t.com', ?, UTC_TIMESTAMP())`, [MD5_2])
     await expectRefused(/sem par na origem \(contas 77\)/)
   })
   it('a filha escrita fora do ato nasce carimbada (3ª rodada, B3)', async () => {

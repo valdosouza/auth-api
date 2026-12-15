@@ -20,6 +20,7 @@ import {
 } from '../login/auth.service'
 import { assertLoginReady } from '../login/readiness'
 import { CENTRAL_READS } from '../login/central-readiness'
+import { writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * auth-api:AUTH.E2.P3 — suíte AO VIVO do login, em DESCARTÁVEIS (nunca `setes_central` real nem `setes_*`):
@@ -226,7 +227,7 @@ describe('POST /v1/login', () => {
     expect((await login(MAIL.invited, PW.invited)).status).toBe(401)
     expect(await one(`SELECT active, accepted_at FROM \`${CENTRAL}\`.tb_institution_has_user WHERE tb_user_id = 5`))
       .toEqual({ active: 'N', accepted_at: null })
-    await root.query(`UPDATE \`${AUTH}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, uma vez
+    await writeCutoverFact(AUTH)   // o ATO, uma vez — pela conta de migração (a 004)
 
     const t = await login(MAIL.invited, PW.invited)
     expect(t.status).toBe(200)

@@ -2,16 +2,17 @@ import fs from 'fs'
 import path from 'path'
 import type { Pool } from 'mysql2/promise'
 import { splitStatements } from 'setes-db/migrations'
-import { MIGRATIONS_DIR } from '../db/migrations'
+import { MIGRATIONS_DIR, listMigrationFiles } from '../db/migrations'
 import { CUTOVER_TABLE } from './with-access-write'
 
 /**
  * A SONDA DO FATO DA JANELA no boot (auth-api:AUTH.E2.P4, mudança 2; PADROES_BANCO §11 regra 15). O `_migrations` prova que a 003 RODOU,
  * não que o fato continua lá (`DROP TRIGGER` por quem tem ALL, dump `--skip-triggers`, restauração). O serviço NÃO sobe sem:
  *   - a linha `id = 1` de `tb_access_write_cutover` (o valor pode ser NULL — é o estado de antes da janela);
- *   - os três gatilhos da 003 pelo NOME, na tabela certa, BEFORE, no evento certo e com o CORPO da migration, normalizado
- *     (`normalizeTriggerBody`), em `information_schema.TRIGGERS` filtrado por `EVENT_OBJECT_SCHEMA` (no MariaDB 10.4 o `TRIGGER_SCHEMA`
- *     varre todos os bancos). A conta do serviço tem ALL no `auth_api`, que inclui o TRIGGER que o `information_schema` pede para mostrá-los;
+ *   - os três gatilhos do fato pelo NOME, na tabela certa, BEFORE, no evento certo e com o CORPO da ÚLTIMA migration que cria cada um
+ *     (a 003 os criou; a 004 os refaz pela conta de migração — AUTH.E2.P7.T7), normalizado (`normalizeTriggerBody`), em
+ *     `information_schema.TRIGGERS` filtrado por `EVENT_OBJECT_SCHEMA` (no MariaDB 10.4 o `TRIGGER_SCHEMA` varre todos os bancos). O
+ *     `information_schema` só os mostra a quem tem TRIGGER: o boot roda a sonda pela conta de MIGRAÇÃO (`src/boot.ts`), não pela do serviço;
  *     lista vazia = recusa (falha fechada, nunca "conferido");
  *   - os dois CHECKs da 003 pelo nome (`ck_access_write_cutover_id`, `ck_access_write_cutover_deleted`).
  */
@@ -63,12 +64,18 @@ export function normalizeTriggerBody(sql: string): string {
   return out.replace(/;$/, '').trim()
 }
 
-/** Os gatilhos que a 003 CRIA — a lista é a própria migration (uma fonte só). */
+/**
+ * Os gatilhos do fato — a lista são as próprias migrations (uma fonte só): os que a 003 CRIA, cada um com o corpo da ÚLTIMA migration que o
+ * cria (AUTH.E2.P7.T7: a 004 os refaz pela conta de migração, com a lista positiva). A ordem é a da 003.
+ */
 export function cutoverTriggerSpecs(dir: string = MIGRATIONS_DIR): CutoverTriggerSpec[] {
-  return splitStatements(fs.readFileSync(path.join(dir, CUTOVER_MIGRATION_FILE), 'utf8'))
+  const parse = (file: string): CutoverTriggerSpec[] => splitStatements(fs.readFileSync(path.join(dir, file), 'utf8'))
     .map(s => /^CREATE TRIGGER `(trg_\w+)` BEFORE (INSERT|UPDATE|DELETE) ON `(\w+)`\s+FOR EACH ROW\s+([\s\S]+)$/.exec(s))
-    .filter((m): m is RegExpExecArray => !!m)
+    .filter((m): m is RegExpExecArray => !!m && m[3] === CUTOVER_TABLE)
     .map(m => Object.freeze({ name: m[1], table: m[3], event: m[2] as CutoverTriggerSpec['event'], body: normalizeTriggerBody(m[4]) }))
+  const latest = new Map<string, CutoverTriggerSpec>()
+  for (const f of listMigrationFiles(dir)) for (const t of parse(f.file)) latest.set(t.name, t)
+  return parse(CUTOVER_MIGRATION_FILE).map(t => latest.get(t.name) ?? t)
 }
 
 type Q = Pick<Pool, 'query'>
@@ -110,8 +117,8 @@ export async function accessWriteCutoverProblems(q: Q, specs: CutoverTriggerSpec
 export async function assertAccessWriteCutoverInstalled(q: Q): Promise<string> {
   const problems = await accessWriteCutoverProblems(q)
   if (problems.length) {
-    throw new Error(`Fato da janela de escrita do acesso incompleto — ${problems.join('; ')} — reaplique a migration 003 `
-      + '(sem ela os escritores de acesso não têm a cerca da PADROES §11 regra 10; confira também o privilégio TRIGGER da conta do serviço)')
+    throw new Error(`Fato da janela de escrita do acesso incompleto — ${problems.join('; ')} — reaplique as migrations 003 e 004 `
+      + '(sem elas os escritores de acesso não têm a cerca da PADROES §11 regra 10; confira também o privilégio TRIGGER da conta de migração)')
   }
   return `fato da janela: linha id = 1, ${CUTOVER_CHECKS.length} CHECKs e 3 gatilhos conferidos`
 }

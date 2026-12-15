@@ -8,6 +8,7 @@ import { endPool, setPool } from '../db/connection'
 import { installTenantWriters } from '../ops/tenant-writers'
 import { fetchUserPrivileges, saveUserPrivileges, PRIVILEGE_VISUALIZAR } from '../user-privilege/user-privilege'
 import type { UserScope } from '../users/users.service'
+import { writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 10 — a CONCESSÃO ao vivo, em DESCARTÁVEIS (nunca `setes_central` nem `setes_*` reais):
@@ -107,7 +108,7 @@ describe('a concessão ao vivo (procedure sp_user_privilege_set)', () => {
   it('sem o fato da janela: 409 ACCESS_WRITE_CUTOVER_PENDING e nada gravado; depois o ATO grava o fato', async () => {
     expect(await errOf(saveUserPrivileges(ADMIN7, 40, 10, [INC], null))).toEqual({ status: 409, code: 'ACCESS_WRITE_CUTOVER_PENDING' })
     expect(await live(40)).toEqual([])
-    await root.query(`UPDATE \`${AUTH}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, uma vez
+    await writeCutoverFact(AUTH)   // o ATO, uma vez — pela conta de migração (a 004)
   })
 
   it('o VISUALIZAR entra com qualquer verbo (D-PV58); a leitura devolve o gravado; users (perfil admin) nem aparece', async () => {

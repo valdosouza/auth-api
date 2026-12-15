@@ -7,6 +7,8 @@ import { runMigrations } from '../db/migrations'
 import { installTenantWriters } from '../ops/tenant-writers'
 import { installAccessFreeze } from '../ops/access-freeze'
 import { assertSessionViewReadable } from '../access/access'
+import { writeCutoverFact, migrationConnection } from '../test-setup/live-accounts'
+import { CREDENTIAL_ACT_READS, credentialActReads } from '../migration/credentials'
 
 /**
  * A conferência do GRANT (ops/grants.sql §3) no MySQL do dev — `npm run test:grants`, DEPOIS de o ops/grants.sql ser aplicado (o "vai").
@@ -18,7 +20,11 @@ import { assertSessionViewReadable } from '../access/access'
  *     nada de DELETE/ALL; como DEFINER das procedures numa cópia descartável ela ESCREVE no cliente pela chamada da `auth_api` — prova do
  *     EXECUTE do CALL interno ao `sp_atw_assert` (gates de 2026-12-13);
  *   - a conta de TESTE do sync `auth_api_adv_sync`: com os gatilhos do central (`--sync auth_api_adv_sync`) grava só `kind = 'SYNC'`; outro
- *     `kind`, ou trocar o `kind`, é recusado com 1644. Sem a conta (o "vai" não aplicado), este bloco FALHA — não é pulado.
+ *     `kind`, ou trocar o `kind`, é recusado com 1644. Sem a conta (o "vai" não aplicado), este bloco FALHA — não é pulado;
+ *   - AUTH.E2.P7.T7 (D-AU50): em DUAS FASES — o fato da janela do `auth_api` do dev diz qual linha da casa vale para a conta do serviço (NULL:
+ *     o ALL de antes; gravado: só SELECT, INSERT, UPDATE, DELETE e EXECUTE); e a conta de MIGRAÇÃO roda as leituras do ato da credencial
+ *     no `setes_central` do dev (escolha 13 da ficha), com `LIMIT 0` e as mesmas travas, numa transação desfeita — a falta de permissão
+ *     aparece antes da janela.
  * Nenhuma escrita em `setes_central` nem em `setes_*` reais: as tentativas no real são `WHERE 1 = 0` (recusadas antes de qualquer linha) e
  * as escritas de verdade vão para cópias `auth_api_adv_p4g_<tag>*`, apagadas no fim.
  */
@@ -87,6 +93,69 @@ describe('GRANT mínimo do usuário auth_api', () => {
   })
 })
 
+const houseLine = (account: string, privs: string) => `GRANT ${privs} ON \`auth_api\`.* TO \`${account}\`@\`%\``
+const centralColumns = (lines: string[]) => Object.fromEntries(lines
+  .map(l => /^GRANT SELECT \(([^)]*)\) ON `setes_central`\.`([a-z_]+)`/.exec(l))
+  .filter((m): m is RegExpExecArray => !!m)
+  .map(m => [m[2], m[1].split(',').map(c => c.trim().replace(/`/g, '')).sort()]))
+
+describe('as duas fases da janela (AUTH.E2.P7.T7, D-AU50 (1)): o fato do `auth_api` do dev diz qual linha da casa vale', () => {
+  it('fato NULL → a conta do serviço ainda com o ALL de antes (o REVOKE é da B5); gravado → só SELECT, INSERT, UPDATE, DELETE e EXECUTE', async () => {
+    const [[fact]] = await conn.query<any[]>('SELECT cutover_at FROM auth_api.tb_access_write_cutover WHERE id = 1')
+    const house = (await grantLines(conn)).filter(l => l.includes(' ON `auth_api`.* '))
+    expect([fact.cutover_at === null ? 'antes' : 'depois', house]).toEqual(fact.cutover_at === null
+      ? ['antes', [houseLine('auth_api', 'ALL PRIVILEGES')]]
+      : ['depois', [houseLine('auth_api', 'SELECT, INSERT, UPDATE, DELETE, EXECUTE')]])
+  })
+})
+
+describe('a conta de MIGRAÇÃO (auth_api_migration, ops/grants.sql §1b)', () => {
+  it('SHOW GRANTS: ALL na casa e nas cópias e, no central, só o SELECT por coluna da CREDENTIAL_ACT_READS', async () => {
+    const lines = (await grantLines(root, "'auth_api_migration'@'%'")).filter(l => !/^GRANT USAGE ON \*\.\*/.test(l))
+    expect(lines.filter(l => !l.includes('`setes_central`')).sort()).toEqual([
+      houseLine('auth_api_migration', 'ALL PRIVILEGES'),
+      'GRANT ALL PRIVILEGES ON `auth\\_api\\_adv%`.* TO `auth_api_migration`@`%`',
+    ].sort())
+    const central = lines.filter(l => l.includes('`setes_central`'))
+    expect(central.every(l => /^GRANT SELECT \(/.test(l))).toBe(true)
+    expect(centralColumns(central)).toEqual(Object.fromEntries(Object.entries(CREDENTIAL_ACT_READS).map(([t, c]) => [t, [...c].sort()])))
+  })
+  it('as leituras do ato no setes_central do dev (escolha 13): LIMIT 0, as mesmas travas, transação desfeita — sem erro de permissão', async () => {
+    const mig = await migrationConnection()
+    try {
+      const reads = credentialActReads('`setes_central`', true)
+      await mig.beginTransaction()
+      try {
+        await mig.query(reads.users)
+        await mig.query(reads.mails, [[0]])
+        await mig.query(reads.duplicates)
+        for (const sql of Object.values(reads.children)) await mig.query(sql)
+      } finally {
+        await mig.rollback()
+      }
+    } finally {
+      await mig.end()
+    }
+  })
+  it('uma coluna fora do GRANT é recusada (a chave de ativação) e a conta não escreve no central', async () => {
+    const mig = await migrationConnection()
+    try {
+      await expectDenied('SELECT `activation_key` FROM setes_central.tb_user LIMIT 0', mig)
+      await expectDenied('UPDATE setes_central.tb_user SET `password` = NULL WHERE 1 = 0', mig)
+      await expectDenied('SELECT 1 FROM setes_central.tb_institution LIMIT 0', mig)
+    } finally {
+      await mig.end()
+    }
+  })
+})
+
+describe('a conta de TESTE sem DDL (auth_api_adv_exec, ops/grants.sql §2d (c))', () => {
+  it('SHOW GRANTS: só SELECT, INSERT, UPDATE e DELETE nas cópias', async () => {
+    const lines = (await grantLines(root, "'auth_api_adv_exec'@'%'")).filter(l => !/^GRANT USAGE ON \*\.\*/.test(l))
+    expect(lines).toEqual(['GRANT SELECT, INSERT, UPDATE, DELETE ON `auth\\_api\\_adv%`.* TO `auth_api_adv_exec`@`%`'])
+  })
+})
+
 describe('a sessão viva com o GRANT real (AUTH.E2.P7.T11, D-AU46 — molde fiscal-api v7.0.0 motor-banco.live.test.ts:446-449)', () => {
   it('a conta auth_api do dev lê a setes_central.vw_user_link pelas colunas da sessão (assertSessionViewReadable)', async () => {
     await expect(assertSessionViewReadable(conn)).resolves.toBe('ok')
@@ -151,7 +220,7 @@ describe('a CONTA-DONA (auth_api_tenant_writer@localhost)', () => {
     await installTenantWriters(root, { house: HOUSE, definer: `${OWNER}@localhost`, allowDisposable: true })
     await root.query(`CREATE DATABASE \`${CLI}\` CHARACTER SET utf8mb4`)
     for (const t of ['tb_institution_has_interface', 'tb_user_has_privilege']) await root.query(`CREATE TABLE \`${CLI}\`.\`${t}\` LIKE \`setes_setes\`.\`${t}\``)
-    await root.query(`UPDATE \`${HOUSE}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, na cópia
+    await writeCutoverFact(HOUSE)   // o ATO, na cópia — pela conta de migração (a 004)
     await conn.query('START TRANSACTION')
     await conn.query(`CALL \`${HOUSE}\`.sp_user_privilege_set(?, 7, 40, 10, '2,6')`, [CLI])
     await conn.query(`CALL \`${HOUSE}\`.sp_license_upsert(?, 7, 10, 'S')`, [CLI])

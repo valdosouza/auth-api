@@ -10,12 +10,16 @@ import { runMigrations, MIGRATIONS_DIR } from '../db/migrations'
 import { createAuthPool } from '../db/pool'
 import { boot } from '../boot'
 import { createApp } from '../app'
+import { migrationEnv } from '../test-setup/live-accounts'
 
 /**
  * AUTH.E2.P1.T2 — suíte AO VIVO em banco DESCARTÁVEL (`auth_api_adv_p1_*`, criado e apagado aqui): o banco `auth_api` nasce pelo
  * executor, sem FK para fora, na colação da casa, com a sessão estrita, e o boot o confere. Nenhum outro banco é tocado.
  * Roda com `npm run test:live` (exige AUTH_LIVE_ADMIN_USER/PASSWORD no .env do dev).
  */
+// AUTH.E2.P7.T7: a 004 refaz os 15 gatilhos (30 DDL) — cada banco novo leva segundos a mais; com a máquina cheia, mais que os 5 s do jest
+jest.setTimeout(60_000)
+
 const admin = { user: process.env.AUTH_LIVE_ADMIN_USER ?? '', password: process.env.AUTH_LIVE_ADMIN_PASSWORD ?? '' }
 const host = process.env.DB_HOST ?? '127.0.0.1'
 const port = Number(process.env.DB_PORT ?? 3306)
@@ -25,6 +29,7 @@ const DB_B = `auth_api_adv_p1_${tag}_b`
 const DB_C = `auth_api_adv_p1_${tag}_c`
 
 const cfg = (database: string): AuthDbConfig => ({ host, port, user: admin.user, password: admin.password, database })
+const ALL = ['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover', 'auth-api/004_migration_account_triggers']
 let root: Connection
 
 beforeAll(async () => {
@@ -44,12 +49,13 @@ describe('banco auth_api (descartável) — criação e migrations', () => {
   it('o executor cria o banco e aplica a 001', async () => {
     const [before] = await root.query<any[]>('SHOW DATABASES LIKE ?', [DB_A])
     expect(before).toHaveLength(0)
-    expect(await runMigrations(cfg(DB_A))).toEqual(['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover'])
+    expect(await runMigrations(cfg(DB_A))).toEqual(ALL)
     const [rows] = await root.query<any[]>(`SELECT project, version, name FROM \`${DB_A}\`.\`_migrations\` ORDER BY version`)
     expect(rows).toEqual([
       { project: 'auth-api', version: '001', name: 'auth_api_baseline' },
       { project: 'auth-api', version: '002', name: 'user_credential' },
       { project: 'auth-api', version: '003', name: 'access_write_cutover' },
+      { project: 'auth-api', version: '004', name: 'migration_account_triggers' },
     ])
   })
 
@@ -59,9 +65,9 @@ describe('banco auth_api (descartável) — criação e migrations', () => {
 
   it('duas instâncias subindo juntas aplicam uma vez só (trava nomeada)', async () => {
     const [x, y] = await Promise.all([runMigrations(cfg(DB_B)), runMigrations(cfg(DB_B))])
-    expect([...x, ...y]).toEqual(['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover'])
+    expect([...x, ...y]).toEqual(ALL)
     const [rows] = await root.query<any[]>(`SELECT COUNT(*) AS n FROM \`${DB_B}\`.\`_migrations\``)
-    expect(Number(rows[0].n)).toBe(3)
+    expect(Number(rows[0].n)).toBe(ALL.length)
   })
 
   it('banco na colação da casa (utf8mb4_unicode_ci)', async () => {
@@ -110,7 +116,7 @@ describe('sessão do pool (PADROES_BANCO §11.11 (e))', () => {
 
 describe('boot real contra o descartável', () => {
   const env = (database: string) => ({
-    DB_HOST: host, DB_PORT: String(port), DB_USER: admin.user, DB_PASSWORD: admin.password, AUTH_DB_NAME: database,
+    DB_HOST: host, DB_PORT: String(port), DB_USER: admin.user, DB_PASSWORD: admin.password, AUTH_DB_NAME: database, ...migrationEnv(),
   }) as NodeJS.ProcessEnv
 
   it('sobe, confere o banco e responde /v1/health 200', async () => {

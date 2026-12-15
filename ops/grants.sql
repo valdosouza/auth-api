@@ -7,8 +7,35 @@
 --   - AUTH.E2.P4: escrita no registro e nas concessões (o setes-api perde a dele no mesmo passo).
 CREATE USER IF NOT EXISTS 'auth_api'@'%' IDENTIFIED BY '<SENHA_AUTH_API>';
 
--- 1. Controle total no banco da casa — o executor cria o banco e aplica as migrations no boot.
-GRANT ALL PRIVILEGES ON `auth_api`.* TO 'auth_api'@'%';
+-- 1. auth-api:AUTH.E2.P7.T7 (D-AU50 (1)): a conta do SERVIÇO no banco da casa só lê, grava e chama as procedures (as da D-AU26) — sem
+--    DDL nem TRIGGER; quem cria o banco, aplica as migrations e sonda os gatilhos é a conta de MIGRAÇÃO (§1b). Até a janela da A2 a
+--    `auth_api` do dev tem ALL aqui (o texto anterior desta linha); na janela (ficha do P7, B5), DEPOIS do 1º boot com a conta de
+--    migração (a 004 refaz os gatilhos com ela como DEFINER — sem isso o REVOKE derrubaria o boot):
+--      REVOKE ALL PRIVILEGES ON `auth_api`.* FROM 'auth_api'@'%';
+--    e então esta linha. Num ambiente novo (produção), só esta linha.
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON `auth_api`.* TO 'auth_api'@'%';
+
+-- 1b. auth-api:AUTH.E2.P7.T7 (D-AU50 (2)): a conta de MIGRAÇÃO da auth-api — o boot abre um pool com ela (`AUTH_DB_MIGRATION_USER`/
+--     `AUTH_DB_MIGRATION_PASSWORD`; sem ela, ou igual ao `DB_USER`, a auth-api não sobe — `src/db/migration-account.ts`), aplica as
+--     migrations, sonda os gatilhos do fato (o `information_schema.TRIGGERS` pede TRIGGER) e o fecha antes das estruturais. É também a
+--     conta do ato da credencial (`scripts/migrate-credentials.ts`) e da gravação do fato da janela, e a ÚNICA na lista positiva dos
+--     gatilhos da 004 (o carimbo da credencial e o fato). Substitua a senha (nunca versione a real).
+CREATE USER IF NOT EXISTS 'auth_api_migration'@'%' IDENTIFIED BY '<SENHA_AUTH_API_MIGRATION>';
+GRANT ALL PRIVILEGES ON `auth_api`.* TO 'auth_api_migration'@'%';
+--     O que o ATO DA CREDENCIAL lê no central (D-AU50 (2): a única conta da auth-api que alcança `tb_user.password`), por coluna — a lista
+--     sai de `src/migration/credentials.ts` (CREDENTIAL_ACT_READS, CHILD_COLUMNS), cerca `src/__tests__/central-grant-fence.test.ts`. As
+--     leituras travam (`FOR UPDATE`, `LOCK IN SHARE MODE`); o `npm run test:grants` as roda com `LIMIT 0` numa transação desfeita.
+GRANT SELECT (`id`, `password`, `password_set_at`, `password_author_role`, `deleted`) ON `setes_central`.`tb_user` TO 'auth_api_migration'@'%';
+GRANT SELECT (`tb_entity_id`, `tb_mailing_id`, `tb_mailing_group_id`, `deleted`) ON `setes_central`.`tb_entity_has_mailing` TO 'auth_api_migration'@'%';
+GRANT SELECT (`id`, `email`, `deleted`) ON `setes_central`.`tb_mailing` TO 'auth_api_migration'@'%';
+GRANT SELECT (`tb_user_id`, `seq`, `code_hmac`, `failed_attempts`, `used_at`, `created_at`, `updated_at`, `deleted`)
+   ON `setes_central`.`tb_user_password_reset` TO 'auth_api_migration'@'%';
+GRANT SELECT (`tb_user_id`, `seq`, `kind`, `created_at`, `updated_at`, `deleted`)
+   ON `setes_central`.`tb_user_password_reset_notice` TO 'auth_api_migration'@'%';
+GRANT SELECT (`tb_user_id`, `seq`, `created_at`, `updated_at`, `deleted`) ON `setes_central`.`tb_user_login_failure` TO 'auth_api_migration'@'%';
+GRANT SELECT (`tb_user_id`, `seq`, `created_at`, `updated_at`, `deleted`) ON `setes_central`.`tb_user_login_block_notice` TO 'auth_api_migration'@'%';
+--     SÓ FORA DE PRODUÇÃO (molde D-AU14 §2): controle total nas cópias da suíte (as migrations e o ato rodam nelas).
+GRANT ALL PRIVILEGES ON `auth\_api\_adv%`.* TO 'auth_api_migration'@'%';
 
 -- 2. SÓ FORA DE PRODUÇÃO (D-AU14, Valdo 2026-11-15: "Não, só fora"): controle total nas CÓPIAS DESCARTÁVEIS da suíte (`auth_api_adv*`,
 --    validador `^auth_api_adv[a-z0-9_]*$` em src/db/config.ts), e só nelas — molde D-F53 da nfse-api. O '\_' casa o '_' literal.
@@ -68,7 +95,7 @@ GRANT SELECT (`tb_interface_id`, `name`, `description`, `kind`, `options`, `defa
    ON `setes_central`.`tb_interface_has_config` TO 'auth_api'@'%';
 
 -- 2d. auth-api:AUTH.E2.P4 (D-AU26) — os schemas de CLIENTE: a conta de serviço só LÊ e CHAMA as procedures (`ops/tenant-writers.sql`,
---     instaladas no banco da casa por `scripts/tenant-writers.ts`; o EXECUTE vem do ALL no `auth_api` até o `AUTH.E2.P7.T7`); quem escreve
+--     instaladas no banco da casa por `scripts/tenant-writers.ts`; o EXECUTE é o da §1); quem escreve
 --     é a CONTA-DONA, DEFINER das procedures. O curinga `setes\_%` também casaria `setes_central` — cada conta que o recebe tem a LINHA DE
 --     SOMBRA (molde `nfse-api/ops/grants.sql` §1a): o motor usa a linha de banco mais específica, e a do `setes_central` fica só com
 --     `SHOW VIEW` (garante a linha com SELECT + SHOW VIEW → tira o SELECT; vazia, o motor a apagaria e o curinga voltaria a valer). Sem
@@ -89,12 +116,16 @@ ALTER USER 'auth_api_tenant_writer'@'localhost' ACCOUNT LOCK;
 GRANT SELECT, INSERT, UPDATE ON `setes\_%`.* TO 'auth_api_tenant_writer'@'localhost';
 GRANT SELECT, SHOW VIEW ON `setes_central`.* TO 'auth_api_tenant_writer'@'localhost';
 REVOKE SELECT ON `setes_central`.* FROM 'auth_api_tenant_writer'@'localhost';
--- (c) SÓ FORA DE PRODUÇÃO (molde D-AU14 §2): a conta-dona nas cópias da suíte (a prova do DEFINER bloqueado em descartável) e a conta de
---     TESTE do sync, `auth_api_adv_sync`@'%', só nas cópias (o ramo `kind='SYNC'` dos gatilhos do central — `grants.live.test.ts`).
---     Substitua a senha (nunca versione a real; a suíte a lê de AUTH_LIVE_SYNC_PASSWORD). Em PRODUÇÃO estas linhas NÃO são aplicadas.
+-- (c) SÓ FORA DE PRODUÇÃO (molde D-AU14 §2): a conta-dona nas cópias da suíte (a prova do DEFINER bloqueado em descartável), a conta de
+--     TESTE do sync, `auth_api_adv_sync`@'%', só nas cópias (o ramo `kind='SYNC'` dos gatilhos do central — `grants.live.test.ts`), e a
+--     conta de TESTE sem DDL, `auth_api_adv_exec`@'%' (AUTH.E2.P7.T7, D-AU50 (4)): só DML nas cópias — a prova de que a conta do serviço
+--     grava e é recusada em CREATE, DROP, TRUNCATE e TRIGGER (`service-account.live.test.ts`). Substitua as senhas (nunca versione as
+--     reais; a suíte as lê de AUTH_LIVE_SYNC_PASSWORD e AUTH_LIVE_EXEC_PASSWORD). Em PRODUÇÃO estas linhas NÃO são aplicadas.
 GRANT SELECT, INSERT, UPDATE, EXECUTE ON `auth\_api\_adv%`.* TO 'auth_api_tenant_writer'@'localhost';
 CREATE USER IF NOT EXISTS 'auth_api_adv_sync'@'%' IDENTIFIED BY '<senha-de-teste-do-sync>';
 GRANT SELECT, INSERT, UPDATE ON `auth\_api\_adv%`.* TO 'auth_api_adv_sync'@'%';
+CREATE USER IF NOT EXISTS 'auth_api_adv_exec'@'%' IDENTIFIED BY '<senha-de-teste-sem-ddl>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `auth\_api\_adv%`.* TO 'auth_api_adv_exec'@'%';
 -- (d) NA JANELA (não neste script: o GRANT de TABELA exige a tabela, e o `auth_api` real não existe no dev — o EXECUTE de banco não
 --     exigiria, mas vai junto para a conta-dona não ganhar nada no `auth_api` antes da janela; sem prova automática da forma de produção:
 --     item do checklist da janela, conferido com SHOW GRANTS depois de aplicar): a conta-dona lê o fato e
@@ -110,12 +141,15 @@ GRANT SELECT, INSERT, UPDATE ON `auth\_api\_adv%`.* TO 'auth_api_adv_sync'@'%';
 --    - `CREATE DATABASE fiscal_api_conferencia_auth`             → ER_DBACCESS_DENIED_ERROR
 --    - `CREATE DATABASE auth_api_adv_conferencia` + `DROP …`     → passam no dev; em PRODUÇÃO → ER_DBACCESS_DENIED_ERROR (D-AU14)
 --    - `SHOW GRANTS FOR CURRENT_USER()`                           → no dev as linhas 1, 2, as da §2b/§2c e as 3 da §2d (a); em produção sem a 2 (mais o USAGE)
+--      Em duas fases (AUTH.E2.P7.T7): com o fato da janela NULL no `auth_api`, a linha 1 ainda é o ALL de antes; gravado, é a da §1.
+--    - pela conta de MIGRAÇÃO (§1b): as leituras do ato no central, com `LIMIT 0` e as mesmas travas, numa transação desfeita.
 --
 -- Ordem na implantação: este script ANTES do 1º boot da auth-api.
 
 -- 4. SÓ NO DEV (conhecimento negativo D-F53 §5 da nfse-api, trazido pelo parecer do guardião de 2026-11-15): as conexões LOCAIS
 --    autenticam pelo host mais específico ('auth_api'@'localhost', '127.0.0.1', '::1'), que NÃO herda o GRANT do '@%' — e um usuário
---    anônimo ''@'localhost' sombreia o '@%'. Antes de conferir no dev: `SELECT user, host FROM mysql.user WHERE user IN ('auth_api', '')`;
+--    anônimo ''@'localhost' sombreia o '@%'. Antes de conferir no dev: `SELECT user, host FROM mysql.user WHERE user IN ('auth_api', '')`
+--    (e, para as contas do AUTH.E2.P7.T7, `… IN ('auth_api_migration', 'auth_api_adv_exec', '')`);
 --    se houver linha local, ela recebe as MESMAS linhas 1 e 2 (com a mesma senha) e as da §2b, §2c e §2d (a) — o curinga sempre com a
 --    linha de sombra. NUNCA em produção: lá o usuário só existe no '@%'
 --    (GRANT a usuário inexistente criaria um usuário sem senha no MariaDB).

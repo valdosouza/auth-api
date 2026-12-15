@@ -10,6 +10,7 @@ import {
   setInstitutionInterface, saveClientGrant, grantStructuralInterfaces, grantStructuralInterfacesToActive, getInstitutionInterfaces,
   fetchGrants, STRUCTURAL_INTERFACE_KEYS,
 } from '../license/license'
+import { writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 8 — a LICENÇA ao vivo, em DESCARTÁVEIS (nunca `setes_central` nem `setes_*` reais):
@@ -97,7 +98,7 @@ describe('licença ao vivo (procedures da D-AU26 em descartáveis)', () => {
     } finally { await bootPool.end() }
     expect(await licenses(CLI1)).toEqual([])
     expect(await licenses(CLI2)).toEqual([])
-    await root.query(`UPDATE \`${AUTH}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)   // o ATO, uma vez
+    await writeCutoverFact(AUTH)   // o ATO, uma vez — pela conta de migração (a 004)
   })
 
   it('o passo do boot: cada ATIVA recebe as 6, numa transação; a 2ª rodada não cria nada', async () => {

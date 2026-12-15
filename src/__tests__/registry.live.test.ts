@@ -9,6 +9,7 @@ import { setRegistryDeclaration } from '../registry/declaration'
 import { createPrivilege, editPrivilege, removePrivilege } from '../registry/privileges'
 import { createInterface, editInterface, removeInterface, fetchInterface } from '../registry/interfaces'
 import { TEST_DECLARATION } from './fixtures/registry-declaration'
+import { writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 6 — o REGISTRO ao vivo, em DESCARTÁVEIS (nunca `setes_central` real): central falso
@@ -77,7 +78,7 @@ describe('registro ao vivo no central falso', () => {
     expect(await rows(`SELECT id FROM ${C('tb_privilege')} WHERE id > 12`)).toEqual([])
     expect(await rows(`SELECT id FROM ${C('tb_interface')} WHERE i18n_key = 'gift-cards'`)).toEqual([])
     // o ATO (a conta administrativa) grava o fato — uma vez
-    await root.query(`UPDATE \`${AUTH}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1`)
+    await writeCutoverFact(AUTH)   // o ATO — pela conta de migração (a 004)
   })
 
   it('privilégios: cria, renomeia, recusa o nome repetido e o consumido, exclui (soft)', async () => {
