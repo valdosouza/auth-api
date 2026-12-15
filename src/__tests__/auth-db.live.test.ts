@@ -29,7 +29,8 @@ const DB_B = `auth_api_adv_p1_${tag}_b`
 const DB_C = `auth_api_adv_p1_${tag}_c`
 
 const cfg = (database: string): AuthDbConfig => ({ host, port, user: admin.user, password: admin.password, database })
-const ALL = ['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover', 'auth-api/004_migration_account_triggers']
+const ALL = ['auth-api/001_auth_api_baseline', 'auth-api/002_user_credential', 'auth-api/003_access_write_cutover', 'auth-api/004_migration_account_triggers',
+  'auth-api/005_credential_act_child_copy']
 let root: Connection
 
 beforeAll(async () => {
@@ -56,6 +57,7 @@ describe('banco auth_api (descartável) — criação e migrations', () => {
       { project: 'auth-api', version: '002', name: 'user_credential' },
       { project: 'auth-api', version: '003', name: 'access_write_cutover' },
       { project: 'auth-api', version: '004', name: 'migration_account_triggers' },
+      { project: 'auth-api', version: '005', name: 'credential_act_child_copy' },
     ])
   })
 

@@ -8,7 +8,8 @@ import { liveExecAccount, liveMigrationAccount, migrationConnection, LIVE_HOST, 
 
 /**
  * auth-api:AUTH.E2.P7.T7 (D-AU50) — as contas novas AO VIVO, num banco DESCARTÁVEL `auth_api_adv_p7s_<tag>` (criado e apagado aqui):
- *  - a de MIGRAÇÃO `auth_api_migration` cria a cópia e aplica 001–004 (como no boot) — os 15 gatilhos ficam com ela de DEFINER;
+ *  - a de MIGRAÇÃO `auth_api_migration` cria a cópia e aplica 001–005 (como no boot) — os 18 gatilhos (os 15 da 004 e os 3 do registro
+ *    da cópia da 005, AUTH.E2.P7.T8) ficam com ela de DEFINER;
  *  - a de TESTE sem DDL `auth_api_adv_exec` grava (INSERT, UPDATE, DELETE) numa cópia e é recusada em CREATE, DROP, TRUNCATE e TRIGGER —
  *    o que a conta do serviço `auth_api` tem no banco da casa depois da janela (ops/grants.sql §1);
  *  - com `@auth_credential_resync = 1` só a conta de migração dispensa o carimbo; a administrativa e a de teste são carimbadas;
@@ -57,19 +58,20 @@ afterAll(async () => {
 })
 
 describe('a conta de migração aplica as migrations (como no boot)', () => {
-  it('a lista é 001–004', async () => {
+  it('a lista é 001–005', async () => {
     const [rows] = await root.query<any[]>(`SELECT version, name FROM \`${DB}\`.\`_migrations\` WHERE project = 'auth-api' ORDER BY version`)
     expect(rows).toEqual([
       { version: '001', name: 'auth_api_baseline' },
       { version: '002', name: 'user_credential' },
       { version: '003', name: 'access_write_cutover' },
       { version: '004', name: 'migration_account_triggers' },
+      { version: '005', name: 'credential_act_child_copy' },
     ])
   })
-  it('os 15 gatilhos têm a conta de migração de DEFINER (a 004 os refaz — o REVOKE da B5 não os derruba)', async () => {
+  it('os 18 gatilhos têm a conta de migração de DEFINER (a 004 refaz os 15, a 005 cria 3 — o REVOKE da B5 não os derruba)', async () => {
     const [rows] = await root.query<any[]>(
       'SELECT DEFINER AS d, COUNT(*) AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? GROUP BY DEFINER', [DB])
-    expect(rows.map((r: any) => ({ d: r.d, n: Number(r.n) }))).toEqual([{ d: `${MIGRATION_ACCOUNT}@%`, n: 15 }])
+    expect(rows.map((r: any) => ({ d: r.d, n: Number(r.n) }))).toEqual([{ d: `${MIGRATION_ACCOUNT}@%`, n: 18 }])
   })
 })
 

@@ -1,5 +1,6 @@
 import type { Connection } from 'mysql2/promise'
 import { MIGRATION_ACCOUNT } from '../db/migration-account'
+import { migrationTriggerSpecs, tableGuardProblems } from '../access-write/cutover-probe'
 
 /**
  * O ATO da credencial (auth-api:AUTH.E2.P2; D-AU5, D-AU11, D-AU15; PADROES_BANCO §11 regra 10): copia a credencial e as filhas do banco
@@ -29,6 +30,19 @@ import { MIGRATION_ACCOUNT } from '../db/migration-account'
 
 export const CHILD_TABLES = ['tb_user_password_reset', 'tb_user_password_reset_notice', 'tb_user_login_failure', 'tb_user_login_block_notice'] as const
 export type ChildTable = typeof CHILD_TABLES[number]
+
+/**
+ * A letra de cada filha no REGISTRO do que o ato copiou (`tb_credential_act_child_copy`, migration 005 — auth-api:AUTH.E2.P7.T8, D-AU24,
+ * D-AU58; parecer do guardião de 2026-12-15): os nomes que a 004 já usa (código de troca, aviso de troca, falha de login, aviso de bloqueio).
+ */
+export const CHILD_COPY_KIND: Readonly<Record<ChildTable, 'C' | 'A' | 'F' | 'B'>> = Object.freeze({
+  tb_user_password_reset: 'C', tb_user_password_reset_notice: 'A', tb_user_login_failure: 'F', tb_user_login_block_notice: 'B',
+})
+export const CHILD_COPY_TABLE = 'tb_credential_act_child_copy'
+export const CHILD_COPY_MIGRATION_FILE = '005_credential_act_child_copy.sql'
+export const CHILD_COPY_CHECKS: readonly string[] = Object.freeze([
+  'ck_credential_act_child_copy_deleted', 'ck_credential_act_child_copy_kind', 'ck_credential_act_child_copy_seq', 'ck_credential_act_child_copy_user_id',
+])
 
 /** Colunas copiadas de cada filha (todas — mesma forma nos dois bancos); a PK é (tb_user_id, seq). */
 export const CHILD_COLUMNS: Record<ChildTable, readonly string[]> = {
@@ -226,6 +240,13 @@ export async function migrateCredentials(
   if (String(who?.me ?? '').split('@')[0] !== MIGRATION_ACCOUNT) {
     throw new Error(`O ato da credencial roda só com a conta ${MIGRATION_ACCOUNT} (D-AU50); esta conexão é ${String(who?.me ?? '?')} — nada lido`)
   }
+  // PADROES §11 regra 15: o ato DEPENDE da guarda do registro (só ele grava, nada muda, nada se apaga) — confere os três gatilhos da 005
+  // pelo corpo e os quatro CHECKs pelo nome antes de ler; faltando um, nada lido (a conta de migração tem TRIGGER: lista vazia = recusa)
+  const guard = await tableGuardProblems(conn, opts.targetDb, CHILD_COPY_TABLE, migrationTriggerSpecs(CHILD_COPY_TABLE, CHILD_COPY_MIGRATION_FILE),
+    CHILD_COPY_CHECKS)
+  if (guard.length) {
+    throw new Error(`O registro da cópia (${CHILD_COPY_TABLE}, migration 005) está incompleto — ${guard.join('; ')} — nada lido`)
+  }
   // a sessão do ato: os gatilhos do auth_api não carimbam a cópia e deixam a re-sincronia corrigir — só AQUI (cerca de código)
   await conn.query('SET @auth_credential_resync = 1')
   try {
@@ -267,6 +288,9 @@ async function runAct(conn: Connection, src: string, dst: string, commit: boolea
     if (written.length) {
       throw new Error(`A auth-api já escreveu credenciais (contas ${written.join(', ')}: updated_at preenchido) — a re-sincronia acabou (§11.10); nada gravado`)
     }
+    // o REGISTRO do que os atos anteriores copiaram (T8, D-AU24): lido inteiro e travado — ele decide a recusa da filha que sumiu
+    const [copiedRows] = await conn.query<any[]>(`SELECT tb_user_id, kind, seq FROM ${dst}.\`${CHILD_COPY_TABLE}\` ORDER BY tb_user_id, kind, seq FOR UPDATE`)
+    const copiedBefore = new Set(copiedRows.map(r => `${r.kind}:${Number(r.tb_user_id)}:${Number(r.seq)}`))
 
     const report: MigrationReport = {
       credentials: { inserted: 0, updated: 0, unchanged: 0, live: 0, deleted: 0 },
@@ -318,16 +342,16 @@ async function runAct(conn: Connection, src: string, dst: string, commit: boolea
       for (const [k, r] of srcMap) {
         const cur = dstMap.get(k)
         if (!cur) {
-          // re-gate adversarial (TRUNCATE): filha que JÁ existia quando a credencial foi copiada e não está no destino = sumiu de lá.
-          // LIMITE (3ª rodada, M1): filha copiada numa re-sincronia POSTERIOR e depois apagada por TRUNCATE volta calada — o TRUNCATE
-          // só é possível pela conta com DROP; o fechamento é a conta de execução só com DML e a razão do que o ato copiou (AUTH.E2.P7).
-          const owner = byId.get(Number(r.tb_user_id))
-          if (owner && String(r.created_at) < String(owner.created_at)) {
+          // re-gate adversarial (TRUNCATE) e achado M1 (T8): a filha que um ato anterior copiou — está no REGISTRO — e não está no
+          // destino sumiu de lá, mesmo a copiada numa re-sincronia posterior (o `created_at` contra o da credencial deixava essa passar)
+          if (copiedBefore.has(`${CHILD_COPY_KIND[t]}:${Number(r.tb_user_id)}:${Number(r.seq)}`)) {
             throw new Error(`${t} (${k}): existia na cópia anterior e sumiu do auth_api — apagada fora do ato; nada gravado`)
           }
-          // a cópia leva `updated_at` NULL — "ainda é cópia" (re-gate socrático N1)
+          // a cópia leva `updated_at` NULL — "ainda é cópia" (re-gate socrático N1); o registro da 1ª cópia vem logo depois
           await write(conn, `INSERT INTO ${dst}.\`${t}\` (${copied.map(c => `\`${c}\``).join(', ')}) VALUES (${copied.map(() => '?').join(', ')})`,
             copied.map(c => r[c]), `${t} (${k})`)
+          await write(conn, `INSERT INTO ${dst}.\`${CHILD_COPY_TABLE}\` (tb_user_id, kind, seq, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP())`,
+            [r.tb_user_id, CHILD_COPY_KIND[t], r.seq], `${CHILD_COPY_TABLE} (${CHILD_COPY_KIND[t]}:${k})`)
           report.children[t].inserted++
           continue
         }
@@ -346,6 +370,19 @@ async function runAct(conn: Connection, src: string, dst: string, commit: boolea
     for (const t of CHILD_TABLES) {
       const [[c]] = await conn.query<any[]>(`SELECT COUNT(*) AS n FROM ${dst}.\`${t}\``)
       if (Number(c.n) !== expectedChildren[t]) throw new Error(`Pós-condição: ${t} tem ${c.n} linhas no destino e ${expectedChildren[t]} a migrar; nada gravado`)
+      // o REGISTRO igual ao destino, chave a chave (T8): pega o TRUNCATE do próprio registro e a cópia anterior à 005 sem registro
+      const [diff] = await conn.query<any[]>(
+        `SELECT d.tb_user_id, d.seq FROM ${dst}.\`${t}\` d
+           LEFT JOIN ${dst}.\`${CHILD_COPY_TABLE}\` x ON x.tb_user_id = d.tb_user_id AND x.kind = ? AND x.seq = d.seq
+          WHERE x.tb_user_id IS NULL
+         UNION ALL
+         SELECT x.tb_user_id, x.seq FROM ${dst}.\`${CHILD_COPY_TABLE}\` x
+           LEFT JOIN ${dst}.\`${t}\` d ON d.tb_user_id = x.tb_user_id AND d.seq = x.seq
+          WHERE x.kind = ? AND d.tb_user_id IS NULL
+         LIMIT 5`, [CHILD_COPY_KIND[t], CHILD_COPY_KIND[t]])
+      if (diff.length) {
+        throw new Error(`Pós-condição: o registro da cópia (${CHILD_COPY_TABLE}) e ${t} divergem (${diff.map(d => `${d.tb_user_id}:${d.seq}`).join(', ')}); nada gravado`)
+      }
     }
 
     if (commit) { await conn.commit(); report.committed = true }

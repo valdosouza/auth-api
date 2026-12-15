@@ -6,7 +6,11 @@ import { runMigrations } from '../db/migrations'
 import { createAuthPool } from '../db/pool'
 import { assertCredentialDomainEnforced } from '../db/credential-schema'
 import { STRICT_SESSION_SQL } from 'setes-db/session'
-import { migrateCredentials, CHILD_TABLES } from '../migration/credentials'
+import { migrateCredentials, CHILD_TABLES, CHILD_COPY_KIND, CHILD_COPY_TABLE } from '../migration/credentials'
+import { splitStatements } from 'setes-db/migrations'
+import { MIGRATIONS_DIR } from '../db/migrations'
+import fs from 'fs'
+import path from 'path'
 import { boot } from '../boot'
 import { migrationConnection, migrationEnv } from '../test-setup/live-accounts'
 
@@ -454,6 +458,107 @@ describe('re-sincronia legítima: filha NOVA na origem de conta já copiada (3ª
     await root.query(`INSERT INTO \`${SRC}\`.tb_user_login_failure (tb_user_id, seq, created_at, updated_at) VALUES (2, 4, ?, ?)`, [c.created_at, c.created_at])
     const rep = await run(false)
     expect(rep.children.tb_user_login_failure).toMatchObject({ inserted: 2, unchanged: 2 })
+  })
+})
+
+describe('o registro do que o ato copiou (AUTH.E2.P7.T8; D-AU24, D-AU58)', () => {
+  const REG = () => `\`${DST}\`.\`${CHILD_COPY_TABLE}\``
+  async function registry(): Promise<string[]> {
+    const [rows] = await root.query<any[]>(`SELECT kind, tb_user_id, seq FROM ${REG()}`)
+    return rows.map(r => `${r.kind}:${r.tb_user_id}:${r.seq}`).sort()
+  }
+  async function children(): Promise<string[]> {
+    const out: string[] = []
+    for (const t of CHILD_TABLES) {
+      const [rows] = await root.query<any[]>(`SELECT tb_user_id, seq FROM \`${DST}\`.\`${t}\``)
+      out.push(...rows.map(r => `${CHILD_COPY_KIND[t]}:${r.tb_user_id}:${r.seq}`))
+    }
+    return out.sort()
+  }
+  async function restore(table: string, rows: any[]) {
+    for (const r of rows) {
+      const cols = Object.keys(r)
+      await mnt.query(`INSERT INTO \`${DST}\`.\`${table}\` (${cols.map(c => `\`${c}\``).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+        cols.map(c => r[c]))
+    }
+  }
+
+  it('cada filha copiada tem a sua linha no registro, e só ela', async () => {
+    const reg = await registry()
+    expect(reg.length).toBeGreaterThan(0)
+    expect(reg).toEqual(await children())
+  })
+
+  it('a filha copiada numa re-sincronia e depois apagada do destino é ACUSADA (achado M1 — a regra do created_at a deixava voltar calada)', async () => {
+    // o aviso de troca nasce na origem 1 s DEPOIS da cópia da credencial: a regra antiga (filha mais velha que a credencial) não o acusava
+    await root.query(`INSERT INTO \`${SRC}\`.tb_user_password_reset_notice (tb_user_id, seq, kind, created_at, updated_at)
+      SELECT 1, 2, 'E', created_at + INTERVAL 1 SECOND, created_at + INTERVAL 1 SECOND FROM \`${DST}\`.tb_user_credential WHERE tb_user_id = 1`)
+    const rep = await run(true)
+    expect(rep.children.tb_user_password_reset_notice).toMatchObject({ inserted: 1, unchanged: 1 })
+    expect(await registry()).toContain('A:1:2')
+    const [saved] = await root.query<any[]>(`SELECT * FROM \`${DST}\`.tb_user_password_reset_notice ORDER BY tb_user_id, seq`)
+    expect(saved.length).toBe(2)
+    // só a filha da re-sincronia some: o TRUNCATE leva as duas e a manutenção repõe a da 1ª cópia (a mais velha que a credencial)
+    await root.query(`TRUNCATE \`${DST}\`.tb_user_password_reset_notice`)
+    await restore('tb_user_password_reset_notice', saved.filter(r => Number(r.seq) === 1))
+    try {
+      await expect(run(true)).rejects.toThrow(/tb_user_password_reset_notice \(1:2\): existia na cópia anterior e sumiu do auth_api/)
+      expect(await count('tb_user_password_reset_notice')).toBe(1)
+    } finally {
+      await restore('tb_user_password_reset_notice', saved.filter(r => Number(r.seq) === 2))
+    }
+    expect((await run(false)).children.tb_user_password_reset_notice).toMatchObject({ inserted: 0, updated: 0, unchanged: 2 })
+  })
+
+  it('o registro recusa outra conta: a administrativa e a de migração sem a variável do ato', async () => {
+    const before = await registry()
+    const sql = `INSERT INTO ${REG()} (tb_user_id, kind, seq, created_at) VALUES (1, 'F', 900, UTC_TIMESTAMP())`
+    await expect(root.query(sql)).rejects.toMatchObject({ sqlState: '45000', sqlMessage: expect.stringMatching(/so o ato da credencial/) })
+    const bare = await migrationConnection()
+    try {
+      await expect(bare.query(sql)).rejects.toMatchObject({ sqlState: '45000' })
+    } finally {
+      await bare.end()
+    }
+    expect(await registry()).toEqual(before)
+  })
+
+  it('o registro não muda nem se apaga — nem pela conta de migração com a variável do ato (UPDATE, DELETE, REPLACE)', async () => {
+    const before = await registry()
+    await expect(mnt.query(`UPDATE ${REG()} SET updated_at = UTC_TIMESTAMP() WHERE tb_user_id = 1`)).rejects.toMatchObject({ sqlState: '45000' })
+    await expect(mnt.query(`DELETE FROM ${REG()} WHERE tb_user_id = 1`)).rejects.toMatchObject({ sqlState: '45000' })
+    await expect(mnt.query(`REPLACE INTO ${REG()} (tb_user_id, kind, seq, created_at) VALUES (1, 'A', 1, UTC_TIMESTAMP())`))
+      .rejects.toMatchObject({ sqlState: '45000' })
+    expect(await registry()).toEqual(before)
+  })
+
+  it('o TRUNCATE do registro é acusado pela pós-condição; o da credencial o motor recusa pela FK (D-AU58)', async () => {
+    const [saved] = await root.query<any[]>(`SELECT tb_user_id, kind, seq FROM ${REG()}`)
+    await root.query(`TRUNCATE ${REG()}`)
+    try {
+      await expect(run(false)).rejects.toThrow(/o registro da cópia \(tb_credential_act_child_copy\) e tb_user_password_reset divergem/)
+    } finally {
+      for (const r of saved) {
+        await mnt.query(`INSERT INTO ${REG()} (tb_user_id, kind, seq, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP())`, [r.tb_user_id, r.kind, r.seq])
+      }
+    }
+    await expect(run(false)).resolves.toMatchObject({ committed: false })
+    await expect(root.query(`TRUNCATE \`${DST}\`.tb_user_credential`)).rejects.toMatchObject({ errno: 1701 })
+  })
+
+  it('sem um gatilho do registro o ato recusa antes de ler (PADROES §11 regra 15)', async () => {
+    const ddl = splitStatements(fs.readFileSync(path.join(MIGRATIONS_DIR, '005_credential_act_child_copy.sql'), 'utf8'))
+      .find(x => x.startsWith('CREATE TRIGGER `trg_credential_act_child_copy_bd`'))
+    expect(ddl).toBeDefined()
+    await root.query(`DROP TRIGGER \`${DST}\`.\`trg_credential_act_child_copy_bd\``)
+    const inDst = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, database: DST })
+    try {
+      await expect(run(false)).rejects.toThrow(/registro da cópia .*incompleto — trg_credential_act_child_copy_bd ausente — nada lido/)
+    } finally {
+      await inDst.query(ddl!)
+      await inDst.end()
+    }
+    await expect(run(false)).resolves.toMatchObject({ committed: false })
   })
 })
 

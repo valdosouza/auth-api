@@ -141,6 +141,9 @@ async function assertCredentialGuards(conn: PoolConnection): Promise<void> {
     try {
       await assertStamped(conn, 'UPDATE `tb_user_credential` SET updated_at = NULL WHERE tb_user_id = ?', [a.tb_user_id],
         'SELECT updated_at FROM `tb_user_credential` WHERE tb_user_id = ?', [a.tb_user_id], 'o UPDATE da conta da aplicação com a variável do ato ligada')
+      // AUTH.E2.P7.T8: a variável do ato não abre o registro da cópia à conta da aplicação (lista positiva da 005)
+      await expectRefused(conn, 'gravar o registro da cópia pela conta da aplicação com a variável do ato ligada', CHILD_COPY_PROBE_SQL,
+        [a.tb_user_id], isTrigger)
     } finally {
       // (E) a variável nunca volta ao pool ligada: se não desligar, a conexão é destruída
       try { await conn.query('SET @auth_credential_resync = NULL') } catch { (conn as PoolConnection & { destroy?: () => void }).destroy?.(); throw new Error('não desliguei a variável da sonda — conexão destruída') }
@@ -160,7 +163,12 @@ async function assertCredentialGuards(conn: PoolConnection): Promise<void> {
   for (const t of ['tb_user_password_reset', 'tb_user_password_reset_notice', 'tb_user_login_failure', 'tb_user_login_block_notice']) {
     await expectRefused(conn, `apagar ${t}`, `DELETE FROM \`${t}\` WHERE tb_user_id = ?`, [a.tb_user_id], isTrigger)
   }
+  // AUTH.E2.P7.T8 (005): o registro do que o ato copiou — só o ato grava
+  await expectRefused(conn, 'gravar o registro da cópia fora do ato', CHILD_COPY_PROBE_SQL, [a.tb_user_id], isTrigger)
 }
+
+const CHILD_COPY_PROBE_SQL =
+  "INSERT INTO `tb_credential_act_child_copy` (tb_user_id, kind, seq, created_at) VALUES (?, 'C', 1, UTC_TIMESTAMP())"
 
 async function assertStamped(conn: PoolConnection, write: string, wp: unknown[], read: string, rp: unknown[], what: string): Promise<void> {
   await conn.query(write, wp)

@@ -64,18 +64,51 @@ export function normalizeTriggerBody(sql: string): string {
   return out.replace(/;$/, '').trim()
 }
 
+/** Os gatilhos da tabela que a migration `file` CRIA, cada um com o corpo da ÚLTIMA migration que o cria; a ordem é a de `file`. */
+export function migrationTriggerSpecs(table: string, file: string, dir: string = MIGRATIONS_DIR): CutoverTriggerSpec[] {
+  const parse = (f: string): CutoverTriggerSpec[] => splitStatements(fs.readFileSync(path.join(dir, f), 'utf8'))
+    .map(s => /^CREATE TRIGGER `(trg_\w+)` BEFORE (INSERT|UPDATE|DELETE) ON `(\w+)`\s+FOR EACH ROW\s+([\s\S]+)$/.exec(s))
+    .filter((m): m is RegExpExecArray => !!m && m[3] === table)
+    .map(m => Object.freeze({ name: m[1], table: m[3], event: m[2] as CutoverTriggerSpec['event'], body: normalizeTriggerBody(m[4]) }))
+  const latest = new Map<string, CutoverTriggerSpec>()
+  for (const f of listMigrationFiles(dir)) for (const t of parse(f.file)) latest.set(t.name, t)
+  return parse(file).map(t => latest.get(t.name) ?? t)
+}
+
 /**
  * Os gatilhos do fato — a lista são as próprias migrations (uma fonte só): os que a 003 CRIA, cada um com o corpo da ÚLTIMA migration que o
  * cria (AUTH.E2.P7.T7: a 004 os refaz pela conta de migração, com a lista positiva). A ordem é a da 003.
  */
 export function cutoverTriggerSpecs(dir: string = MIGRATIONS_DIR): CutoverTriggerSpec[] {
-  const parse = (file: string): CutoverTriggerSpec[] => splitStatements(fs.readFileSync(path.join(dir, file), 'utf8'))
-    .map(s => /^CREATE TRIGGER `(trg_\w+)` BEFORE (INSERT|UPDATE|DELETE) ON `(\w+)`\s+FOR EACH ROW\s+([\s\S]+)$/.exec(s))
-    .filter((m): m is RegExpExecArray => !!m && m[3] === CUTOVER_TABLE)
-    .map(m => Object.freeze({ name: m[1], table: m[3], event: m[2] as CutoverTriggerSpec['event'], body: normalizeTriggerBody(m[4]) }))
-  const latest = new Map<string, CutoverTriggerSpec>()
-  for (const f of listMigrationFiles(dir)) for (const t of parse(f.file)) latest.set(t.name, t)
-  return parse(CUTOVER_MIGRATION_FILE).map(t => latest.get(t.name) ?? t)
+  return migrationTriggerSpecs(CUTOVER_TABLE, CUTOVER_MIGRATION_FILE, dir)
+}
+
+/**
+ * Os gatilhos (nome, tabela, BEFORE, evento e corpo normalizado) e os CHECKs (pelo nome) de UMA tabela, no banco `schema` — PADROES §11
+ * regra 15: quem depende do gatilho o confere. O `information_schema` só os mostra a quem tem TRIGGER: lista vazia = recusa.
+ */
+export async function tableGuardProblems(q: Pick<Pool, 'query'>, schema: string, table: string, specs: readonly CutoverTriggerSpec[],
+  checks: readonly string[]): Promise<string[]> {
+  const problems: string[] = []
+  const [trg] = await q.query<any[]>(
+    `SELECT TRIGGER_NAME AS name, EVENT_OBJECT_TABLE AS tbl, EVENT_MANIPULATION AS ev, ACTION_TIMING AS timing, ACTION_STATEMENT AS body
+       FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ?`, [schema, table])
+  const found = new Map<string, any>((trg as any[]).map(r => [String(r.name), r]))
+  for (const t of specs) {
+    const r = found.get(t.name)
+    if (!r) { problems.push(`${t.name} ausente`); continue }
+    if (String(r.tbl) !== t.table || String(r.ev).toUpperCase() !== t.event || String(r.timing).toUpperCase() !== 'BEFORE') {
+      problems.push(`${t.name} diferente (${r.timing} ${r.ev} em ${r.tbl})`)
+    } else if (normalizeTriggerBody(String(r.body ?? '')) !== t.body) {
+      problems.push(`${t.name} diferente (o corpo não é o da migration)`)
+    }
+  }
+  const [ck] = await q.query<any[]>(
+    `SELECT CONSTRAINT_NAME AS name FROM information_schema.TABLE_CONSTRAINTS
+      WHERE CONSTRAINT_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_TYPE = 'CHECK'`, [schema, table])
+  const have = new Set((ck as any[]).map(r => String(r.name)))
+  for (const c of checks) if (!have.has(c)) problems.push(`${c} ausente`)
+  return problems
 }
 
 type Q = Pick<Pool, 'query'>
