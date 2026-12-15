@@ -15,8 +15,11 @@ export {
 export type { MigrationFile } from 'setes-db/migrations'
 
 export const MIGRATIONS_PROJECT = 'auth-api'
-/** Resolve igual de src/db (tsx) e dist/db (node). */
-export const MIGRATIONS_DIR = path.resolve(__dirname, '..', '..', 'src', 'migrations', 'sql')
+/**
+ * A pasta ao lado do código que roda: `src/migrations/sql` pelo `tsx` (src/db) e `dist/migrations/sql` pelo `node` (dist/db), que o
+ * `npm run build` copia (`scripts/copy-migrations.mjs`) — o serviço sobe de uma cópia SEM `src` (auth-api:AUTH.E2.P7.T9, D-AU49).
+ */
+export const MIGRATIONS_DIR = path.resolve(__dirname, '..', 'migrations', 'sql')
 
 /** Os arquivos da pasta, em ordem, validados (padrão `NNN_nome.sql`, versão única). */
 export function listMigrationFiles(dir: string = MIGRATIONS_DIR, names?: string[]): MigrationFile[] {
