@@ -532,6 +532,19 @@ describe('o registro do que o ato copiou (AUTH.E2.P7.T8; D-AU24, D-AU58)', () =>
     expect(await registry()).toEqual(before)
   })
 
+  it('os CHECKs do registro recusam pelo NOME, mesmo para a sessão do ato (PADROES §11 regra 11; molde da 003)', async () => {
+    const before = await registry()
+    const ins = (kind: string, seq: number, deleted = 'N') => mnt.query(
+      `INSERT INTO ${REG()} (tb_user_id, kind, seq, created_at, deleted) VALUES (1, ?, ?, UTC_TIMESTAMP(), ?)`, [kind, seq, deleted])
+    const byName = (name: string) => expect.objectContaining({ sqlMessage: expect.stringContaining(name) })
+    await expect(ins('X', 901)).rejects.toEqual(byName('ck_credential_act_child_copy_kind'))
+    await expect(ins('c', 902)).rejects.toEqual(byName('ck_credential_act_child_copy_kind'))
+    await expect(ins('C', 0)).rejects.toEqual(byName('ck_credential_act_child_copy_seq'))
+    await expect(ins('C', 903, 'S')).rejects.toEqual(byName('ck_credential_act_child_copy_deleted'))
+    await expect(ins('C', 904, 'n')).rejects.toEqual(byName('ck_credential_act_child_copy_deleted'))
+    expect(await registry()).toEqual(before)
+  })
+
   it('o TRUNCATE do registro é acusado pela pós-condição; o da credencial o motor recusa pela FK (D-AU58)', async () => {
     const [saved] = await root.query<any[]>(`SELECT tb_user_id, kind, seq FROM ${REG()}`)
     await root.query(`TRUNCATE ${REG()}`)
