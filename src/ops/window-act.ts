@@ -2,12 +2,14 @@
 // `ficha-auth-e2-p7-gates-passeio-publicacao.md` §6 item 7) — o núcleo de `scripts/window-act.ts` e da suíte ao vivo. ENSAIO por padrão:
 // confere as pré-condições, mostra o que faria e roda o ato da credencial sem gravar; com `apply` aplica, NESTA ORDEM, e para no primeiro
 // problema:
-//   (a) as pré-condições, só lendo: os bancos formam par (os dois reais, ou o gêmeo e o central dele); fora da produção (a P-37); o dump e
-//       o retrato dos GRANT; quem cada conexão É (`CURRENT_USER()`) e a administrativa com ALL e GRANT OPTION no `*.*`; as contas, sem
-//       linha a mais em outro host nem anônima; os conjuntos de GRANT que a (b) não muda (a conta de migração inteira, a do serviço fora do
-//       banco da casa, a `setes_api` e a do sync sem DDL no central nem nos clientes); o setes-api e a auth-api sem sessão aberta (D-AU59);
-//       os seis gatilhos da 091 em todo cliente vivo, pelo nome, tabela, BEFORE, evento e corpo (D-AU60); as estruturais de cada
-//       estabelecimento vivo; o catálogo sem chave repetida; o fato ainda NULL — RECUSA se faltar uma;
+//   (a) as pré-condições, só lendo: os bancos formam par (os dois reais, ou o gêmeo e o central dele) e, com os nomes reais, as contas
+//       são as da produção; fora da produção (a P-37); o dump (o central, a casa com a 005 e os vivos; terminado) e o retrato dos GRANT;
+//       quem cada conexão É (`CURRENT_USER()`) e a administrativa com ALL e GRANT OPTION no `*.*`; as contas, sem linha a mais em outro
+//       host nem anônima; os conjuntos de GRANT que a (b) não muda (a conta de migração inteira, a do serviço fora do banco da casa, a
+//       `setes_api` e a do sync sem DDL no central nem nos clientes) e a sobra que a (b) não tiraria (a conta-dona, a dona das views); o
+//       setes-api e a auth-api sem sessão aberta nem porta no ar (D-AU59); os seis gatilhos da 091 em todo cliente vivo, pelo nome,
+//       tabela, BEFORE, evento e corpo (D-AU60); as estruturais de cada estabelecimento vivo; o catálogo sem chave repetida; o total de
+//       pares da (g) igual ao do ensaio (`expectedPairs`); o fato ainda NULL — RECUSA se faltar uma;
 //   (b) admin: o §1 (REVOKE + GRANT da conta do serviço), o §2d(d) (a conta-dona no banco da casa) e o §2e (a dona travada das views),
 //       cada um conferido por SHOW GRANTS contra as constantes deste arquivo (o mesmo texto do `ops/grants.sql`, pela cerca);
 //   (c) admin: as procedures da D-AU26 com a conta-dona de DEFINER, conferidas;
@@ -17,9 +19,11 @@
 //       o DEFINER conferido;
 //   (g) migração da casa: os pares (tela, CONFIGURAR) que a D-AU29 deriva e a declaração não exige saem do registro (`deleted = 'S'`) —
 //       o total tem de ser o do ensaio (`expectedPairs`);
-//   (h) admin, só lendo: as conferências de GRANT e nenhum par derivado vivo;
+//   (h) admin, só lendo: as conferências de GRANT, nenhum par derivado vivo e, de novo, nenhuma sessão do serviço nem do setes-api;
 //   (i) o FATO, por último, pela conta de migração da auth-api, só se (b)–(h) conferem.
-// Uma exceção em qualquer passo vira problema com o passo e os passos já feitos (gates S1/A4): o relatório sempre volta.
+// Uma exceção em qualquer passo vira problema com o passo e os passos já feitos (gates S1/A4): o relatório sempre volta. Parado no
+// `--vai` depois de gravar algo, o relatório diz onde parou e se o passo em curso já gravava; depois da (e) (a credencial copiada), a 3004
+// e a 3000 seguem PARADAS até a re-execução gravar o fato ou até a volta pelo dump (D-AU59; re-gates R-A1 e R-S1).
 // Na suíte ao vivo os mesmos passos rodam em gêmeos descartáveis (`auth_api_adv*`), com as contas trocadas (WindowAccounts).
 import fs from 'fs'
 import { StringDecoder } from 'string_decoder'
@@ -175,13 +179,16 @@ export interface GrantLines { map: GrantMap; unknown: string[]; grantOption: str
 
 const redact = (l: string): string => l.replace(/IDENTIFIED BY PASSWORD '[^']*'/gi, "IDENTIFIED BY PASSWORD '<hash>'")
 
+/** Separa os privilégios pela vírgula de fora dos parênteses e de fora das crases (um nome de coluna com parêntese não esconde o
+ *  privilégio seguinte — re-gate R-A9). */
 function splitTop(s: string): string[] {
   const out: string[] = []
-  let depth = 0, cur = ''
+  let depth = 0, cur = '', quoted = false
   for (const ch of s) {
-    if (ch === '(') depth++
-    if (ch === ')') depth--
-    if (ch === ',' && depth === 0) { out.push(cur); cur = ''; continue }
+    if (ch === '`') quoted = !quoted
+    else if (!quoted && ch === '(') depth++
+    else if (!quoted && ch === ')') depth--
+    else if (!quoted && ch === ',' && depth === 0) { out.push(cur); cur = ''; continue }
     cur += ch
   }
   if (cur.trim()) out.push(cur)
@@ -261,23 +268,47 @@ export function dbPatternMatches(pattern: string, db: string): boolean {
   return new RegExp(`^${re}$`).test(db)
 }
 
-/** Os privilégios de OBJETO INTEIRO que alcançam o banco: pelo `*.*`, por um padrão de banco que o casa e, com `table`, pela tabela
- *  (`'*'` = qualquer tabela do banco). Os de coluna não contam. */
-export function privilegesOn(g: GrantMap, db: string, table?: string): Set<string> {
+const unescapeDb = (pattern: string): string => pattern.replace(/\\(.)/g, '$1')
+
+/** Os privilégios de OBJETO INTEIRO que alcançam o banco: pelo `*.*`, pelas linhas de BANCO que o casam e, com `table`, pela tabela
+ *  (`'*'` = qualquer tabela do banco). Os de coluna não contam. As linhas de banco NÃO SOMAM (PADROES §11 regra 18 (b); re-gates R-A6 e
+ *  S10): vale a mais específica, e a do nome exato esconde as curingas. Sem a do nome exato e com mais de uma curinga, `how` decide:
+ *  `'any'` (pode ter — a união, para o que se proíbe) ou `'sure'` (tem com certeza — a interseção, para o que se exige). */
+export function privilegesOn(g: GrantMap, db: string, table?: string, how: 'any' | 'sure' = 'any'): Set<string> {
   const out = new Set<string>()
+  const dbLines: { exact: boolean; privs: Set<string> }[] = []
   for (const [obj, privs] of g) {
-    let hit = obj === '*.*'
+    const whole = new Set([...privs].filter(([, c]) => c === '*').map(([n]) => n))
+    if (obj === '*.*') { whole.forEach(p => out.add(p)); continue }
     const m = /^`([^`]+)`\.(?:\*|`([^`]+)`)$/.exec(obj)
-    if (m) hit = m[2] === undefined ? dbPatternMatches(m[1], db) : !!table && m[1] === db && (table === '*' || m[2] === table)
-    if (hit) for (const [n, c] of privs) if (c === '*') out.add(n)
+    if (!m) continue
+    if (m[2] === undefined) { if (dbPatternMatches(m[1], db)) dbLines.push({ exact: unescapeDb(m[1]) === db, privs: whole }) }
+    else if (table && m[1] === db && (table === '*' || m[2] === table)) whole.forEach(p => out.add(p))
+  }
+  const exact = dbLines.filter(l => l.exact)
+  const use = (exact.length ? exact : dbLines).map(l => l.privs)
+  if (use.length) {
+    const merged = how === 'any' || exact.length ? use.flatMap(p => [...p]) : [...use[0]].filter(p => use.every(x => x.has(p)))
+    merged.forEach(p => out.add(p))
   }
   return out
 }
 
-/** A conta tem o privilégio no objeto (pelo `*.*`, por um padrão de banco que o casa, ou pela tabela)? */
+/** A conta tem COM CERTEZA o privilégio no objeto (pelo `*.*`, pela linha de banco que vale, ou pela tabela)? */
 export function hasPrivilege(g: GrantMap, priv: string, db: string, table?: string): boolean {
-  const p = privilegesOn(g, db, table)
+  const p = privilegesOn(g, db, table, 'sure')
   return p.has('ALL PRIVILEGES') || p.has(priv)
+}
+
+/** O que o `.env` ao lado do script NÃO pode trazer: as contas de administração passam só ao processo (D-AU52 (1)); e a
+ *  `AUTH_LIVE_ADMIN_*`, a administrativa da suíte ao vivo, não mora no `.env` da pasta principal, que a 3004 carrega (gate A7; a B3 a
+ *  tira de lá). */
+export const ENV_FILE_FORBIDDEN: readonly string[] = Object.freeze([
+  'AUTH_ADMIN_USER', 'AUTH_ADMIN_PASSWORD', 'SETES_MIGRATION_USER', 'SETES_MIGRATION_PASSWORD', 'AUTH_LIVE_ADMIN_USER', 'AUTH_LIVE_ADMIN_PASSWORD',
+])
+export function envFileProblem(keys: readonly string[]): string | null {
+  const bad = ENV_FILE_FORBIDDEN.filter(k => keys.includes(k))
+  return bad.length ? `o .env da auth-api traz ${bad.join(', ')}: as contas de administração passam só ao processo (D-AU52) — tire-as do arquivo` : null
 }
 
 // ── as opções e os argumentos ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -285,8 +316,10 @@ export function hasPrivilege(g: GrantMap, priv: string, db: string, table?: stri
 export interface WindowActOptions {
   central: string; auth: string; dump: string; retrato: string; setesApiStopped: boolean; apply: boolean
   production: boolean; accounts: WindowAccounts
-  /** O total de pares (tela, CONFIGURAR) que o ensaio listou; com `--vai`, obrigatório — outro total na hora para o ato na (g). */
+  /** O total de pares (tela, CONFIGURAR) que o ensaio listou; com `--vai`, obrigatório — outro total na (a) (ou na hora da (g)) para o ato. */
   expectedPairs: number | null
+  /** As portas dos serviços que responderam na sondagem do script (3000, 3004): no ensaio, aviso; no `--vai`, recusa (D-AU59; R-S3). */
+  listeningPorts?: readonly number[]
 }
 
 /** Lista FECHADA, SÓ os nomes reais (os gêmeos correm pela suíte, com as contas dela — gates A1 e S4):
@@ -353,41 +386,59 @@ export function dumpHasMigration005(text: string): boolean {
   return /INSERT INTO `_migrations`[^;]*\(\s*'auth-api'\s*,\s*'005'\s*,/.test(text)
 }
 
-export interface DumpFacts { databases: Set<string>; has005: boolean; completed: boolean }
+export interface DumpFacts { databases: Set<string>; has005: boolean; completed: boolean; completedAt: string | null }
 
-/** O dump lido EM FLUXO (o da produção passa do limite de string do V8): os `CREATE DATABASE` do `--databases`, a 005 e o fim
- *  (`-- Dump completed on`) — gates A13 e S9. */
-export function scanDump(file: string, chunk = 1 << 20): DumpFacts {
+/** O dump lido EM FLUXO e LINHA A LINHA (o da produção passa do limite de string do V8): os `CREATE DATABASE` do `--databases` (no
+ *  começo da linha), a 005 no `_migrations` DO BANCO DA CASA (depois do `USE` dele) e o fim (`-- Dump completed on <data>`) — gates A13 e
+ *  S9, re-gate R-A11. A data volta no relatório, para quem roda conferir que o dump é de logo antes do ato (escolha 14). */
+export function scanDump(file: string, auth: string, chunk = 1 << 20): DumpFacts {
   const fd = fs.openSync(file, 'r')
   const dec = new StringDecoder('utf8')
   const buf = Buffer.alloc(chunk)
   const databases = new Set<string>()
-  let has005 = false, completed = false, carry = ''
+  let has005 = false, completed = false, completedAt: string | null = null, current = '', carry = ''
+  const line = (l: string): void => {
+    let m = /^CREATE DATABASE (?:\/\*!\d+ IF NOT EXISTS\*\/ )?`([^`]+)`/.exec(l)
+    if (m) { databases.add(m[1]); return }
+    m = /^USE `([^`]+)`;/.exec(l)
+    if (m) { current = m[1]; return }
+    if (!has005 && current === auth && l.startsWith('INSERT INTO `_migrations`') && dumpHasMigration005(l)) { has005 = true; return }
+    m = /^-- Dump completed on (.+)$/.exec(l)
+    if (m) { completed = true; completedAt = m[1].trim() }
+  }
   try {
     for (;;) {
       const n = fs.readSync(fd, buf, 0, buf.length, null)
-      const text = carry + (n ? dec.write(buf.subarray(0, n)) : dec.end())
-      for (const m of text.matchAll(/CREATE DATABASE (?:\/\*!\d+ IF NOT EXISTS\*\/ )?`([^`]+)`/g)) databases.add(m[1])
-      if (!has005 && dumpHasMigration005(text)) has005 = true
-      if (/-- Dump completed on /.test(text)) completed = true
+      const parts = (carry + (n ? dec.write(buf.subarray(0, n)) : dec.end())).split('\n')
+      carry = n ? parts.pop() ?? '' : ''
+      for (const p of parts) line(p.replace(/\r$/, ''))
       if (!n) break
-      carry = text.slice(-65536)
     }
   } finally {
     fs.closeSync(fd)
   }
-  return { databases, has005, completed }
+  return { databases, has005, completed, completedAt }
+}
+
+/** O texto do retrato: UTF-8 (com ou sem BOM) ou UTF-16 (o `>` do PowerShell 5.1 grava assim — re-gate R-S8). */
+export function readRetrato(file: string): string {
+  const b = fs.readFileSync(file)
+  if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le')
+  if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return b.subarray(3).toString('utf8')
+  return b.toString('utf8')
 }
 
 /** As contas cujo SHOW GRANTS o retrato da B1 traz. */
 const retratoAccounts = (A: WindowAccounts): Account[] => [A.service, A.migration, A.owner, A.setesApi, A.setesMigration, A.setesSync]
 
-function fileProblems(o: WindowActOptions, liveSchemas: readonly string[]): string[] {
+function fileProblems(o: WindowActOptions, liveSchemas: readonly string[]): { problems: string[]; dumpAt: string | null } {
   const out: string[] = []
+  let dumpAt: string | null = null
   const nonEmpty = (f: string) => fs.existsSync(f) && fs.statSync(f).isFile() && fs.statSync(f).size > 0
   if (!nonEmpty(o.dump)) out.push(`o dump ${o.dump} não existe ou está vazio`)
   else {
-    const d = scanDump(o.dump)
+    const d = scanDump(o.dump, o.auth)
+    dumpAt = d.completedAt
     if (!d.has005) out.push(`o dump ${o.dump} não tem a 005 no _migrations do ${o.auth} (tirado antes da B3?)`)
     const missing = [o.auth, o.central, ...liveSchemas].filter(s => !d.databases.has(s))
     if (missing.length) out.push(`o dump ${o.dump} não traz ${missing.join(', ')} (B1: --databases com o central, a casa e os schemas vivos)`)
@@ -395,11 +446,11 @@ function fileProblems(o: WindowActOptions, liveSchemas: readonly string[]): stri
   }
   if (!nonEmpty(o.retrato)) out.push(`o retrato dos GRANT ${o.retrato} não existe ou está vazio`)
   else {
-    const text = fs.readFileSync(o.retrato, 'utf8')
+    const text = readRetrato(o.retrato)
     const missing = retratoAccounts(o.accounts).filter(a => !text.includes(`\`${a.user}\`@\`${a.host}\``))
     if (missing.length) out.push(`o retrato ${o.retrato} não traz o SHOW GRANTS de ${missing.map(accountSql).join(', ')}`)
   }
-  return out
+  return { problems: out, dumpAt }
 }
 
 /** Os schemas de cliente pelo recorte do runner do setes-api (D-AU57): vivo é `active = 'S'` e `deleted = 'N'`. */
@@ -442,20 +493,55 @@ async function openSessions(conn: Pick<Connection, 'query'>, user: string): Prom
   return Number(rows[0]?.n ?? 0)
 }
 
+/** As sessões abertas do setes-api e da conta do serviço (D-AU59: a 3000 e a 3004 PARADAS durante o ato) — na (a) e de novo na (h). Pelo
+ *  nome da conta: a sessão fechada por ociosidade não conta, e por isso o script sonda também as portas (re-gate R-S3). */
+export async function openSessionProblems(conn: Pick<Connection, 'query'>, A: WindowAccounts): Promise<string[]> {
+  const out: string[] = []
+  for (const [a, what] of [[A.setesApi, 'o setes-api, 3000'], [A.service, 'a auth-api, 3004']] as const) {
+    const n = await openSessions(conn, a.user)
+    if (n) out.push(`${n} sessão(ões) aberta(s) da ${accountSql(a)} (${what}): o serviço fica parado durante o ato (D-AU59)`)
+  }
+  return out
+}
+
+/** O que a conta JÁ tem, no recorte, além do que a (b) lhe dá: a (b) só ACRESCENTA, e essa sobra a pararia depois de aplicar (re-gates
+ *  R-A7 e R-S5). A linha estranha e o GRANT OPTION também. */
+export async function surplusBeyond(conn: Pick<Connection, 'query'>, a: Account, target: readonly string[],
+  only: (object: string) => boolean = () => true): Promise<string[]> {
+  const got = readGrantLines(await showGrants(conn, a))
+  const want = parseGrants(target)
+  const out = [...got.unknown.map(l => `${accountSql(a)}: linha que a leitura não reconhece — ${l}`), ...got.grantOption.map(x => `${accountSql(a)}: WITH GRANT OPTION em ${x}`)]
+  for (const [obj, privs] of got.map) {
+    if (!only(obj)) continue
+    for (const [n, c] of privs) {
+      const w = want.get(obj)?.get(n)
+      const extra = w === undefined || (w !== '*' && (c === '*' || [...c].some(x => !w.has(x))))
+      if (extra) out.push(`${accountSql(a)}: sobra que a (b) não tira — ${obj} ${n}${c === '*' ? '' : `(${[...c].sort().join(',')})`}`)
+    }
+  }
+  return out
+}
+
 /** O que daria ao setes-api ou ao sync o poder de desfazer o congelamento (DROP TRIGGER, TRUNCATE, ALTER) — gate A19. */
 const FREEZE_BREAKERS = ['ALL PRIVILEGES', 'TRIGGER', 'DROP', 'ALTER']
 
-export async function windowPreconditions(c: WindowConnections, o: WindowActOptions): Promise<{ problems: string[]; warnings: string[] }> {
+export async function windowPreconditions(c: WindowConnections, o: WindowActOptions): Promise<{ problems: string[]; warnings: string[]; dumpAt: string | null }> {
   const problems: string[] = [], warnings: string[] = []
   const A = o.accounts
   // os bancos e o ambiente
   const pair = namePairProblem(o.central, o.auth)
-  if (pair) return { problems: [pair], warnings }
+  if (pair) return { problems: [pair], warnings, dumpAt: null }
+  if (isRealNames(o)) {
+    // com os nomes reais, as contas são as da produção (numa chamada direta, a dona das views não troca — re-gate R-A5)
+    const off = (Object.keys(PRODUCTION_ACCOUNTS) as (keyof WindowAccounts)[]).filter(k => userHost(A[k]) !== userHost(PRODUCTION_ACCOUNTS[k]))
+    if (off.length) return { problems: off.map(k => `com os nomes reais, a conta ${k} é a da produção (${userHost(PRODUCTION_ACCOUNTS[k])}), não ${userHost(A[k])}`), warnings, dumpAt: null }
+  }
   if (o.production) {
-    return { problems: ['em produção o ato espera a P-37: o SELECT do ato da credencial no setes_central (D-AU50 (2)) — o DEPLOY.E1.P2'], warnings }
+    return { problems: ['em produção o ato espera a P-37: o SELECT do ato da credencial no setes_central (D-AU50 (2)) — o DEPLOY.E1.P2'], warnings, dumpAt: null }
   }
   const onlyWhenApplying = (msg: string) => (o.apply ? problems : warnings).push(msg)
   if (!o.setesApiStopped) onlyWhenApplying('falta --confirmo-setes-api-parado: o ato só corre com o setes-api parado')
+  for (const p of o.listeningPorts ?? []) onlyWhenApplying(`a porta ${p} responde: o serviço dela segue no ar (D-AU59)`)
   // quem cada conexão é (gate S2)
   const me = { admin: await currentUser(c.admin), setes: await currentUser(c.setesMigration), auth: await currentUser(c.authMigration) }
   if (me.setes !== userHost(A.setesMigration)) problems.push(`a conexão da migração da casa é ${me.setes}, não ${userHost(A.setesMigration)}`)
@@ -492,15 +578,18 @@ export async function windowPreconditions(c: WindowConnections, o: WindowActOpti
       ? await grantDifferences(c.admin, A.service, serviceAccountGrants(o.production, A.service), obj => obj !== `\`${o.auth}\`.*`)
       : await grantDifferences(c.admin, A.service, [], () => false))
   }
-  // a conta-dona travada
+  // a conta-dona travada, sem sobra que a (b) não tiraria; a dona das views, se já existe, idem
   const owner = await c.admin.query(`SHOW CREATE USER ${accountSql(A.owner)}`).then(([r]) => String(Object.values((r as any[])[0])[0]), () => '')
   if (!owner) problems.push(`a conta-dona ${accountSql(A.owner)} não existe`)
-  else if (!/\bACCOUNT LOCK\b/.test(owner)) problems.push(`a conta-dona ${accountSql(A.owner)} não está travada (ACCOUNT LOCK)`)
-  // ninguém do setes-api nem da auth-api conectado (D-AU59: a 3000 e a 3004 PARADAS durante o ato)
-  for (const [a, what] of [[A.setesApi, 'o setes-api (3000)'], [A.service, 'a auth-api (3004)']] as const) {
-    const n = await openSessions(c.admin, a.user)
-    if (n) onlyWhenApplying(`${n} sessão(ões) aberta(s) da ${accountSql(a)}: ${what} tem de estar parado durante o ato (D-AU59)`)
+  else {
+    if (!/\bACCOUNT LOCK\b/.test(owner)) problems.push(`a conta-dona ${accountSql(A.owner)} não está travada (ACCOUNT LOCK)`)
+    problems.push(...await surplusBeyond(c.admin, A.owner, ownerWindowGrants(o.auth, A.owner), ownerObjects(o)))
   }
+  if (managesViewDefiner(o) && exists(A.viewDefiner)) {
+    problems.push(...await surplusBeyond(c.admin, A.viewDefiner, viewDefinerStatements(o.central, o.auth, A.viewDefiner).filter(s => s.startsWith('GRANT'))))
+  }
+  // ninguém do setes-api nem da auth-api conectado (D-AU59: a 3000 e a 3004 PARADAS durante o ato)
+  for (const p of await openSessionProblems(c.admin, A)) onlyWhenApplying(p)
   // os clientes: os seis gatilhos da 091 em todo cliente vivo (D-AU57, D-AU60); os inativos sem eles são aviso
   const inst = await institutions(c.admin, o.central)
   const schemas = await existingSchemas(c.admin, inst.map(i => i.schema).filter(Boolean))
@@ -532,13 +621,19 @@ export async function windowPreconditions(c: WindowConnections, o: WindowActOpti
   if (cp.duplicateKeys.length || cp.nonCanonicalKeys.length) {
     problems.push(`o catálogo do ${o.central} tem chave repetida ou fora da forma (${[...cp.duplicateKeys, ...cp.nonCanonicalKeys].join(', ')}): a (g) não deriva`)
   } else if (isRealNames(o) && problemCount(cp)) problems.push(`o catálogo do ${o.central} tem ${problemCount(cp)} problema(s) do registro`)
+  // o total de pares da (g) é o do ensaio (antes de gravar qualquer coisa — re-gate R-A1)
+  if (o.expectedPairs !== null && !cp.duplicateKeys.length && !cp.nonCanonicalKeys.length) {
+    const n = (await derivedConfigurePairs(c.admin, o.central)).length
+    if (n !== o.expectedPairs) problems.push(`o --pares diz ${o.expectedPairs} e o registro tem ${n} par(es) (tela, CONFIGURAR) derivado(s): ensaie de novo`)
+  }
   // o dump e o retrato
-  problems.push(...fileProblems(o, live))
+  const files = fileProblems(o, live)
+  problems.push(...files.problems)
   // o fato ainda NULL
   const [fact] = await c.admin.query(`SELECT cutover_at AS f FROM \`${o.auth}\`.tb_access_write_cutover WHERE id = 1`) as unknown as [any[]]
   if (!fact.length) problems.push(`${o.auth}.tb_access_write_cutover sem a linha id = 1`)
   else if (fact[0].f !== null) problems.push(`o fato da janela já foi gravado (${String(fact[0].f)}): o ato já correu`)
-  return { problems, warnings }
+  return { problems, warnings, dumpAt: files.dumpAt }
 }
 
 // ── (g) os pares derivados ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -552,6 +647,26 @@ export async function derivedConfigurePairs(conn: Pick<Connection, 'query'>, cen
       JOIN \`${central}\`.tb_interface i ON i.id = ihp.tb_interface_id AND i.deleted = 'N'
      WHERE ihp.tb_privilege_id = ? AND ihp.active = 'S' AND ihp.deleted = 'N' ORDER BY ihp.tb_interface_id`, [CONFIGURE_ID]) as unknown as [any[]]
   return rows.filter(r => r.k != null && keys.has(canonicalKey(String(r.k)))).map(r => ({ interfaceId: Number(r.id), key: String(r.k) }))
+}
+
+/** (g): os pares saem (`deleted = 'S'`), conferidos pelas linhas afetadas. */
+export async function removeDerivedPairs(conn: Pick<Connection, 'query'>, central: string, pairs: readonly { interfaceId: number }[]): Promise<string[]> {
+  if (!pairs.length) return []
+  const [res] = await conn.query(`UPDATE \`${central}\`.tb_interface_has_privilege SET deleted = 'S', updated_at = UTC_TIMESTAMP()
+    WHERE tb_privilege_id = ? AND deleted = 'N' AND tb_interface_id IN (?)`, [CONFIGURE_ID, pairs.map(p => p.interfaceId)]) as unknown as [{ affectedRows: number }]
+  return Number(res.affectedRows) === pairs.length ? [] : [`o UPDATE tirou ${res.affectedRows} linha(s), não ${pairs.length}`]
+}
+
+/** (h): nenhum par derivado vivo depois da (g). */
+export async function pairsLeftProblems(conn: Pick<Connection, 'query'>, central: string): Promise<string[]> {
+  return (await derivedConfigurePairs(conn, central)).map(p => `o par ${p.key} × CONFIGURAR segue vivo`)
+}
+
+/** (i): o fato, só se ainda NULL; conferido pelas linhas afetadas e relido. */
+export async function writeWindowFact(conn: Pick<Connection, 'query'>, auth: string): Promise<string[]> {
+  const [res] = await conn.query(`UPDATE \`${auth}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1 AND cutover_at IS NULL`) as unknown as [{ affectedRows: number }]
+  const [[f]] = await conn.query(`SELECT cutover_at AS f FROM \`${auth}\`.tb_access_write_cutover WHERE id = 1`) as unknown as [any[]]
+  return Number(res.affectedRows) === 1 && f?.f != null ? [] : [`o fato não foi gravado (linhas ${res.affectedRows}, fato ${String(f?.f)})`]
 }
 
 // ── as estruturais ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -573,15 +688,17 @@ export async function structuralProblems(conn: Pick<Connection, 'query'>, centra
 
 // ── o ato ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Os objetos da conta-dona que a (b) mexe: o banco da casa e o fato. */
+const ownerObjects = (o: WindowActOptions) => (obj: string): boolean => obj === `\`${o.auth}\`.*` || obj === `\`${o.auth}\`.\`tb_access_write_cutover\``
+
 /** As conferências de GRANT do ato (a (b) depois de aplicar e a (h)). Com os nomes reais, o conjunto INTEIRO da conta do serviço. */
-async function grantProblems(c: WindowConnections, o: WindowActOptions): Promise<string[]> {
+export async function grantProblems(c: Pick<WindowConnections, 'admin'>, o: WindowActOptions): Promise<string[]> {
   const A = o.accounts
   const out: string[] = []
   const houseOnly = (obj: string) => obj === `\`${o.auth}\`.*`
   out.push(...await grantDifferences(c.admin, A.service, isRealNames(o) ? serviceAccountGrants(o.production, A.service) : [serviceHouseGrant(o.auth, A.service)],
     isRealNames(o) ? undefined : houseOnly))
-  const ownerObjects = (obj: string) => obj === `\`${o.auth}\`.*` || obj === `\`${o.auth}\`.\`tb_access_write_cutover\``
-  out.push(...await grantDifferences(c.admin, A.owner, ownerWindowGrants(o.auth, A.owner), ownerObjects))
+  out.push(...await grantDifferences(c.admin, A.owner, ownerWindowGrants(o.auth, A.owner), ownerObjects(o)))
   if (managesViewDefiner(o)) out.push(...await grantDifferences(c.admin, A.viewDefiner, viewDefinerStatements(o.central, o.auth, A.viewDefiner).filter(s => s.startsWith('GRANT'))))
   return out
 }
@@ -615,30 +732,32 @@ export async function runWindowAct(c: WindowConnections, o: WindowActOptions): P
     return true
   }
   let at = '(a)'
+  let wrote: string | null = null   // o último passo que começou a gravar (o relatório da parada)
   try {
     // (a)
     const pre = await windowPreconditions(c, o)
     r.warnings.push(...pre.warnings)
     if (stop('(a)', pre.problems)) return r
-    r.steps.push('(a) pré-condições conferidas')
+    r.steps.push(`(a) pré-condições conferidas — o dump terminou em ${pre.dumpAt ?? '?'} (escolha 14: o de logo antes do ato)`)
     // (b)
     at = '(b)'
     const grants = await windowGrantStatements(c.admin, o)
-    if (o.apply) for (const s of grants) await c.admin.query(s)
+    if (o.apply) { wrote = at; for (const s of grants) await c.admin.query(s) }
     if (o.apply && stop('(b)', await grantProblems(c, o))) return r
     r.steps.push(`(b) ${o.apply ? 'aplicado' : 'aplicaria'}: ${grants.length} instrução(ões) de GRANT (§1, §2d (d)${managesViewDefiner(o) ? ', §2e' : ''})`)
     // (c)
     at = '(c)'
     const tw = { house: o.auth, definer: `${A.owner.user}@${A.owner.host}`, allowDisposable: o.auth.startsWith('auth_api_adv') }
-    if (o.apply) { await installTenantWriters(c.admin, tw); if (stop('(c)', await verifyTenantWriters(c.admin, tw))) return r }
+    if (o.apply) { wrote = at; await installTenantWriters(c.admin, tw); if (stop('(c)', await verifyTenantWriters(c.admin, tw))) return r }
     r.steps.push(`(c) ${o.apply ? 'instaladas e conferidas' : 'instalaria'}: as procedures com DEFINER ${tw.definer}`)
     // (d) — a lista positiva do central: a conta do SERVIÇO (não o banco) e a migração da casa; a do sync só no vínculo `kind = 'SYNC'`
     at = '(d)'
     const fz = { central: o.central, auth: A.service.user, migration: A.setesMigration.user, sync: A.setesSync.user, apply: o.apply }
-    if (o.apply) { await installAccessFreeze(c.setesMigration, fz); if (stop('(d)', await verifyAccessFreeze(c.setesMigration, fz))) return r }
+    if (o.apply) { wrote = at; await installAccessFreeze(c.setesMigration, fz); if (stop('(d)', await verifyAccessFreeze(c.setesMigration, fz))) return r }
     r.steps.push(`(d) ${o.apply ? 'instalados e conferidos' : 'instalaria'}: os gatilhos do ${o.central} (migração ${A.setesMigration.user}, sync ${A.setesSync.user})`)
     // (e) — o ato da credencial ANTES das views (D-AU59): a `vw_user_link` da janela lê a credencial do banco da casa
     at = '(e)'
+    if (o.apply) wrote = at
     r.credentials = await migrateCredentials(c.authMigration, { sourceDb: o.central, targetDb: o.auth, commit: o.apply })
     r.steps.push(`(e) ato da credencial ${o.apply ? 'gravado' : 'ensaiado'}: ${JSON.stringify(r.credentials.credentials)}`)
     // (f)
@@ -646,6 +765,7 @@ export async function runWindowAct(c: WindowConnections, o: WindowActOptions): P
     const vw = { stage: 'window' as const, central: o.central, auth: o.auth, definer: accountSql(A.viewDefiner), apply: o.apply }
     if (stop('(f)', await missingPrerequisites(c.admin, vw))) return r
     if (o.apply) {
+      wrote = at
       await installAccessViews(c.admin, vw)
       const problems = await verifyAccessViews(c.admin, vw)
       for (const v of STAGE_VIEWS.window) {
@@ -667,30 +787,38 @@ export async function runWindowAct(c: WindowConnections, o: WindowActOptions): P
       stop('(g)', [`o ensaio contou ${o.expectedPairs} par(es) e agora são ${pairs.length}: o registro mudou — ensaie de novo`])
       return r
     }
-    if (o.apply && pairs.length) {
-      const [res] = await c.setesMigration.query(`UPDATE \`${o.central}\`.tb_interface_has_privilege SET deleted = 'S', updated_at = UTC_TIMESTAMP()
-        WHERE tb_privilege_id = ? AND deleted = 'N' AND tb_interface_id IN (?)`, [CONFIGURE_ID, pairs.map(p => p.interfaceId)]) as unknown as [{ affectedRows: number }]
-      if (stop('(g)', Number(res.affectedRows) === pairs.length ? [] : [`o UPDATE tirou ${res.affectedRows} linha(s), não ${pairs.length}`])) return r
-    }
+    if (o.apply && pairs.length) { wrote = at; if (stop('(g)', await removeDerivedPairs(c.setesMigration, o.central, pairs))) return r }
     r.steps.push(`(g) ${o.apply ? 'saíram' : 'sairiam'} ${pairs.length} par(es) (tela, CONFIGURAR) derivado(s) (D-AU29)`)
     // (h)
     at = '(h)'
     if (o.apply) {
-      const left = (await derivedConfigurePairs(c.setesMigration, o.central)).map(p => `o par ${p.key} × CONFIGURAR segue vivo`)
-      if (stop('(h)', [...await grantProblems(c, o), ...left])) return r
+      if (stop('(h)', [...await grantProblems(c, o), ...await pairsLeftProblems(c.setesMigration, o.central), ...await openSessionProblems(c.admin, A)])) return r
     }
     r.steps.push(`(h) ${o.apply ? 'GRANT e pares conferidos' : 'conferiria os GRANT e os pares'}`)
     // (i)
     at = '(i)'
     if (o.apply) {
-      const [res] = await c.authMigration.query(`UPDATE \`${o.auth}\`.tb_access_write_cutover SET cutover_at = UTC_TIMESTAMP() WHERE id = 1 AND cutover_at IS NULL`) as unknown as [{ affectedRows: number }]
-      const [[f]] = await c.authMigration.query(`SELECT cutover_at AS f FROM \`${o.auth}\`.tb_access_write_cutover WHERE id = 1`) as unknown as [any[]]
-      if (stop('(i)', Number(res.affectedRows) === 1 && f?.f != null ? [] : [`o fato não foi gravado (linhas ${res.affectedRows}, fato ${String(f?.f)})`])) return r
+      wrote = at
+      if (stop('(i)', await writeWindowFact(c.authMigration, o.auth))) return r
       r.factWritten = true
     }
     r.steps.push(`(i) ${o.apply ? 'o FATO gravado' : 'gravaria o fato'} pela ${accountSql(A.migration)}`)
   } catch (e) {
     r.problems.push(`${at}: exceção — ${errorText(e)} — passos já feitos: ${r.steps.length ? r.steps.map(s => s.slice(0, 3)).join(' ') : 'nenhum'}`)
+  } finally {
+    if (o.apply && !r.factWritten && wrote && r.problems.length) r.warnings.push(stoppedNote(o, at, wrote, r))
   }
   return r
+}
+
+/** O que fica quando o `--vai` para depois de gravar algo (re-gates R-A1, R-A4, R-S1, R-S2). */
+export function stoppedNote(o: WindowActOptions, at: string, wrote: string, r: Pick<WindowActReport, 'steps'>): string {
+  const parts = [`o --vai parou na ${at}${wrote === at ? ', que já tinha começado a gravar (no todo ou em parte)' : ''}`]
+  parts.push(at === '(i)' && wrote === '(i)'
+    ? `o fato PODE ter sido gravado: leia-o antes de qualquer coisa (SELECT cutover_at FROM \`${o.auth}\`.tb_access_write_cutover WHERE id = 1)`
+    : 'o fato segue NULL; a re-execução refaz por cima')
+  if (r.steps.some(s => s.startsWith('(e)'))) {
+    parts.push('a credencial já foi copiada: a 3004 e a 3000 seguem PARADAS até a re-execução gravar o fato, ou até a volta pelo dump (D-AU59)')
+  }
+  return parts.join('; ')
 }

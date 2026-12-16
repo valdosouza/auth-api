@@ -141,7 +141,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `auth\_api\_adv%`.* TO 'auth_api_adv_exe
 --     `vw_interface_privilege`, etapa `window` de `scripts/access-views.ts`): bloqueada como a conta-dona (§2d (b): hash de 40 dígitos
 --     SORTEADOS, ACCOUNT LOCK), com SELECT por COLUNA só no que o texto das views LÊ (`src/access-views/text.ts`; em `tb_user` só `id`,
 --     `active` e `deleted` — nunca a senha antiga), a `vw_interface_catalog` inteira (a view do par a lê) e o instante da senha da
---     credencial. Não neste script: o ATO DA JANELA a cria e a confere (`scripts/window-act.ts` (b) e (e)); as linhas são o texto das
+--     credencial. Não neste script: o ATO DA JANELA a cria e a confere (`scripts/window-act.ts` (b) e (f)); as linhas são o texto das
 --     constantes de `src/ops/window-act.ts` (cerca `src/__tests__/window-act.test.ts`, que também confere a lista contra o texto das views):
 --       CREATE USER IF NOT EXISTS 'auth_api_view_definer'@'localhost' IDENTIFIED BY PASSWORD '*02C703487416C28619DAF3A3093C0CE6044C15EC' ACCOUNT LOCK;
 --       ALTER USER 'auth_api_view_definer'@'localhost' ACCOUNT LOCK;
@@ -174,3 +174,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `auth\_api\_adv%`.* TO 'auth_api_adv_exe
 --    se houver linha local, ela recebe as MESMAS linhas 1 e 2 (com a mesma senha) e as da §2b, §2c e §2d (a) — o curinga sempre com a
 --    linha de sombra. NUNCA em produção: lá o usuário só existe no '@%'
 --    (GRANT a usuário inexistente criaria um usuário sem senha no MariaDB).
+--    Na JANELA (AUTH.E2.P7.T10), o ato recusa na (a) qualquer linha local, anônima ou a mais das contas dele (`scripts/window-act.ts`,
+--    gate A10): antes da B5, a linha local espelhada sai (DROP USER dela, com o "vai").

@@ -83,27 +83,39 @@ describe('as contas na forma da casa (gate A15)', () => {
   })
 })
 
-describe('o dump lido em fluxo: os bancos, a 005 e o fim (gates A13 e S9)', () => {
+describe('o dump lido em fluxo e linha a linha: os bancos, a 005 do banco da casa e o fim (gates A13 e S9; re-gate R-A11)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-p7-dump-'))
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
   const write = (name: string, text: string) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f }
+  const MIG = "INSERT INTO `_migrations` VALUES ('auth-api','001','a','2026-12-15'),('auth-api','005','b','2026-12-15');"
   const full = [
     '-- MariaDB dump 10.19', 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `setes_central` /*!40100 DEFAULT CHARACTER SET utf8mb4 */;',
-    'INSERT INTO `tb_x` VALUES (1,\'ação\');', 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `auth_api`;',
-    "INSERT INTO `_migrations` VALUES ('auth-api','001','a','2026-12-15'),('auth-api','005','b','2026-12-15');",
-    'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `setes_setes`;', '-- Dump completed on 2026-12-16 10:00:00', '',
+    'USE `setes_central`;', "INSERT INTO `tb_x` VALUES (1,'ação');", 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `auth_api`;', 'USE `auth_api`;',
+    MIG, 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `setes_setes`;', 'USE `setes_setes`;', '-- Dump completed on 2026-12-16 10:00:00', '',
   ].join('\n')
-  it('em pedaços pequenos (o padrão cortado entre dois pedaços) lê o mesmo que inteiro', () => {
-    const f = write('full.sql', full)
-    for (const chunk of [7, 64, 1 << 20]) {
-      const d = scanDump(f, chunk)
-      expect([chunk, [...d.databases].sort(), d.has005, d.completed]).toEqual([chunk, ['auth_api', 'setes_central', 'setes_setes'], true, true])
+  it('em pedaços pequenos (a linha cortada entre dois pedaços), com LF ou CRLF, lê o mesmo que inteiro', () => {
+    for (const [name, text] of [['lf.sql', full], ['crlf.sql', full.replace(/\n/g, '\r\n')]]) {
+      const f = write(name, text)
+      for (const chunk of [7, 64, 1 << 20]) {
+        const d = scanDump(f, 'auth_api', chunk)
+        expect([name, chunk, [...d.databases].sort(), d.has005, d.completed, d.completedAt])
+          .toEqual([name, chunk, ['auth_api', 'setes_central', 'setes_setes'], true, true, '2026-12-16 10:00:00'])
+      }
     }
   })
   it('sem a 005, sem o fim, sem um banco: cada falta aparece', () => {
     const d = scanDump(write('cut.sql', full.replace("('auth-api','005','b','2026-12-15')", "('auth-api','004','b','2026-12-15')")
-      .replace('-- Dump completed on 2026-12-16 10:00:00', '').replace('`setes_setes`', '`outro`')), 5)
-    expect([[...d.databases].sort(), d.has005, d.completed]).toEqual([['auth_api', 'outro', 'setes_central'], false, false])
+      .replace('-- Dump completed on 2026-12-16 10:00:00', '').replace('`setes_setes`', '`outro`')), 'auth_api', 5)
+    expect([[...d.databases].sort(), d.has005, d.completed, d.completedAt]).toEqual([['auth_api', 'outro', 'setes_central'], false, false, null])
+  })
+  it('a 005 de OUTRO banco não conta; o padrão no meio da linha não conta', () => {
+    const other = full.replace(MIG, '').replace("INSERT INTO `tb_x` VALUES (1,'ação');", MIG)
+    expect(scanDump(write('other.sql', other), 'auth_api').has005).toBe(false)
+    expect(scanDump(write('other.sql', other), 'setes_central').has005).toBe(true)
+    const inside = full.replace("(1,'ação')", "(1,'x CREATE DATABASE `falso`; -- Dump completed on 2099')")
+      .replace('-- Dump completed on 2026-12-16 10:00:00', '').replace('CREATE DATABASE /*!32312 IF NOT EXISTS*/ `setes_setes`;', '')
+    const d = scanDump(write('inside.sql', inside), 'auth_api')
+    expect([[...d.databases].sort(), d.completed]).toEqual([['auth_api', 'setes_central'], false])
   })
 })
 
@@ -277,7 +289,7 @@ describe('cerca: o §2e cobre exatamente o que o texto das views do central lê 
       expect(cs.filter(c => /password$|password_hash|activation_key/.test(c))).toEqual([])
     }
   })
-  it('as views da etapa window são as três que o (e) lê uma vez cada', () => {
+  it('as views da etapa window são as três que a (f) lê uma vez cada', () => {
     expect([...STAGE_VIEWS.window].sort()).toEqual(['vw_interface_catalog', 'vw_interface_privilege', 'vw_user_link'])
   })
 })

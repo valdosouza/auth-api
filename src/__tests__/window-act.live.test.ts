@@ -28,7 +28,8 @@ import { boot } from '../boot'
  * da casa e o da dona das views (molde `access-freeze.live.test.ts:109`); a `auth_api_adv_sync`, o do sync e o do setes-api (sem sessão
  * aberta, ao contrário da `setes_api` quando a 3000 está no ar). Prova: o ensaio não grava nada; sem um gatilho ou com o corpo errado,
  * sem uma permissão, com a conexão trocada, com a sessão do serviço aberta ou com um schema sem a tabela, o ato recusa na (a) e o fato
- * fica NULL; a (b) para com a conta-dona errada; uma exceção na (e) devolve o relatório com os passos já feitos; o ato inteiro passa
+ * fica NULL; com a conta-dona com sobra, ou o --pares errado, também (antes de gravar — re-gates R-A1 e R-A7); uma exceção na (e)
+ * devolve o relatório com os passos já feitos e o que fica (a 3004 e a 3000 paradas até a re-execução); o ato inteiro passa
  * por cima do que ficou e grava o fato por último; depois dele, recusa; o boot então concede as estruturais aos vivos.
  * Os GRANT que o ato dá às contas do dev nos nomes destes gêmeos são retirados no fim (só as linhas com os nomes exatos dos gêmeos).
  */
@@ -147,8 +148,9 @@ beforeAll(async () => {
   const dump = path.join(tmp, 'dump-janela.sql')
   const migs = (await db.rows(`SELECT project, version, name FROM \`${db.auth}\`.\`_migrations\` ORDER BY version`))
     .map(m => `('${m.project}','${m.version}','${m.name}','${NOW}')`).join(',')
-  fs.writeFileSync(dump, [db.central, db.auth, db.cli, CL2].map(d => `CREATE DATABASE /*!32312 IF NOT EXISTS*/ \`${d}\`;`)
-    .concat([`INSERT INTO \`_migrations\` VALUES ${migs};`, '-- Dump completed on 2026-12-16 10:00:00', '']).join('\n'))
+  fs.writeFileSync(dump, [db.central, db.auth, db.cli, CL2]
+    .flatMap(d => [`CREATE DATABASE /*!32312 IF NOT EXISTS*/ \`${d}\`;`, `USE \`${d}\`;`, ...(d === db.auth ? [`INSERT INTO \`_migrations\` VALUES ${migs};`] : [])])
+    .concat(['-- Dump completed on 2026-12-16 10:00:00', '']).join('\n'))
   const retrato = path.join(tmp, 'grants-janela.txt')
   const retratoLines: string[] = []
   for (const a of [accounts.service, accounts.migration, accounts.owner, accounts.setesApi, accounts.setesMigration, accounts.setesSync]) {
@@ -193,10 +195,11 @@ describe('o ensaio (padrão)', () => {
     expect(await fact()).toBeNull()
   })
 
-  it('com o total de pares do ensaio errado, para na (g) (nada gravado)', async () => {
+  it('com o total de pares do ensaio errado, para já na (a), antes de gravar (re-gate R-A1)', async () => {
     const before = await snapshot()
-    const rep = await runWindowAct(conns, opts({ expectedPairs: 2 }))
-    expect(rep.problems).toEqual(['(g): o ensaio contou 2 par(es) e agora são 1: o registro mudou — ensaie de novo'])
+    const rep = await runWindowAct(conns, opts({ apply: true, expectedPairs: 2 }))
+    expect(rep.problems).toEqual(['(a): o --pares diz 2 e o registro tem 1 par(es) (tela, CONFIGURAR) derivado(s): ensaie de novo'])
+    expect([rep.steps, rep.warnings.filter(w => w.startsWith('o --vai parou'))]).toEqual([[], []])
     expect(await snapshot()).toEqual(before)
   })
 
@@ -204,7 +207,7 @@ describe('o ensaio (padrão)', () => {
     const exec = liveExecAccount()
     const open = await mysql.createConnection({ host: LIVE_HOST, port: LIVE_PORT, user: exec.user, password: exec.password })
     try {
-      const session = `1 sessão(ões) aberta(s) da ${accountSql(accounts.service)}: a auth-api (3004) tem de estar parado durante o ato (D-AU59)`
+      const session = `1 sessão(ões) aberta(s) da ${accountSql(accounts.service)} (a auth-api, 3004): o serviço fica parado durante o ato (D-AU59)`
       const flag = 'falta --confirmo-setes-api-parado: o ato só corre com o setes-api parado'
       const dry = await runWindowAct(conns, opts({ setesApiStopped: false }))
       expect(dry.problems).toEqual([])
@@ -277,13 +280,14 @@ describe('as recusas: o fato fica NULL', () => {
 })
 
 describe('o ato para no meio: o fato fica NULL e o relatório diz o que já foi feito', () => {
-  it('(b): a conta-dona com uma linha a mais no banco da casa (gate A6)', async () => {
+  it('a conta-dona com uma linha a mais no banco da casa: a (b) não a tiraria, e a (a) recusa antes de gravar (gate A6, re-gate R-A7)', async () => {
     await db.root.query(`GRANT DELETE ON \`${db.auth}\`.* TO ${accountSql(accounts.owner)}`)
     try {
+      const before = await snapshot()
       const rep = await runWindowAct(conns, opts({ apply: true, expectedPairs: 1 }))
-      const o = accountSql(accounts.owner)
-      expect(rep.problems).toEqual([`(b): ${o}: falta \`${db.auth}\`.* EXECUTE`, `(b): ${o}: sobra \`${db.auth}\`.* DELETE EXECUTE`])
-      expect(rep.steps).toEqual(['(a) pré-condições conferidas'])
+      expect(rep.problems).toEqual([`(a): ${accountSql(accounts.owner)}: sobra que a (b) não tira — \`${db.auth}\`.* DELETE`])
+      expect(rep.steps).toEqual([])
+      expect(await snapshot()).toEqual(before)
     } finally {
       await db.root.query(`REVOKE DELETE ON \`${db.auth}\`.* FROM ${accountSql(accounts.owner)}`)
     }
@@ -298,6 +302,8 @@ describe('o ato para no meio: o fato fica NULL e o relatório diz o que já foi 
     try {
       const rep = await runWindowAct(conns, opts({ apply: true, expectedPairs: 1 }))
       expect(rep.steps.map(s => s.slice(0, 3))).toEqual(['(a)', '(b)', '(c)', '(d)'])
+      expect(rep.steps[0]).toBe('(a) pré-condições conferidas — o dump terminou em 2026-12-16 10:00:00 (escolha 14: o de logo antes do ato)')
+      expect(rep.warnings).toContain('o --vai parou na (e), que já tinha começado a gravar (no todo ou em parte); o fato segue NULL; a re-execução refaz por cima')
       expect(rep.problems).toEqual([expect.stringMatching(
         /^\(e\): exceção — O registro da cópia \(tb_credential_act_child_copy, migration 005\) está incompleto — trg_credential_act_child_copy_bd ausente — nada lido — passos já feitos: \(a\) \(b\) \(c\) \(d\)$/)])
       expect(rep.factWritten).toBe(false)
