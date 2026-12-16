@@ -4,42 +4,106 @@
 // (§1, §1b, §2d (d) e §2e, comentadas lá); (2) o §2e cobre EXATAMENTE cada tabela e coluna que o texto das views do central lê
 // (`src/access-views/text.ts`), no central e no banco da casa, e nunca a senha antiga.
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import {
   parseWindowActArgs, dumpHasMigration005, parseGrants, grantSignature, hasPrivilege, PRODUCTION_ACCOUNTS, TENANT_FREEZE_TRIGGERS,
   serviceHouseGrant, serviceHouseRevoke, ownerWindowGrants, viewDefinerStatements, migrationAccountGrants, serviceAccountGrants,
   VIEW_DEFINER_CENTRAL_READS, VIEW_DEFINER_CENTRAL_VIEWS, VIEW_DEFINER_AUTH_READS, VIEW_DEFINER_HASH, type WindowActOptions,
+  readGrantLines, privilegesOn, dbPatternMatches, grantDifferences, scanDump, namePairProblem, structuralProblems, accountSql,
+  TENANT_FREEZE_SPECS, TENANT_FREEZE_BODY,
 } from '../ops/window-act'
+import { sourceTargetProblem } from '../migration/credentials'
 import { VW_INTERFACE_CATALOG, VW_USER_LINK, VW_INTERFACE_PRIVILEGE } from '../access-views/text'
 import { STAGE_VIEWS } from '../ops/access-views'
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const OK = ['--central', 'setes_central', '--auth', 'auth_api', '--dump', 'd.sql', '--retrato', 'r.txt', '--confirmo-setes-api-parado']
 
-describe('argumentos (lista fechada)', () => {
-  it('ensaio por padrão; --vai aplica', () => {
-    const o = parseWindowActArgs(OK, true) as WindowActOptions
-    expect(o).toMatchObject({ central: 'setes_central', auth: 'auth_api', dump: 'd.sql', retrato: 'r.txt', setesApiStopped: true, apply: false })
+describe('argumentos (lista fechada, só os nomes reais)', () => {
+  it('ensaio por padrão; --vai aplica e pede --pares', () => {
+    const o = parseWindowActArgs(OK, false) as WindowActOptions
+    expect(o).toMatchObject({ central: 'setes_central', auth: 'auth_api', dump: 'd.sql', retrato: 'r.txt', setesApiStopped: true, apply: false,
+      expectedPairs: null, production: false })
     expect(o.accounts).toBe(PRODUCTION_ACCOUNTS)
-    expect((parseWindowActArgs([...OK, '--vai'], true) as WindowActOptions).apply).toBe(true)
+    expect(parseWindowActArgs([...OK, '--vai', '--pares', '40'], false)).toMatchObject({ apply: true, expectedPairs: 40 })
+    expect((parseWindowActArgs([...OK, '--vai'], false) as any).errors)
+      .toEqual(['--vai pede --pares <n>: o total de pares (tela, CONFIGURAR) que o ensaio listou (no dev, 40)'])
+    expect((parseWindowActArgs([...OK, '--pares', '4x'], false) as any).errors).toEqual(['--pares: um número inteiro (o total de pares que o ensaio listou)'])
+    expect(parseWindowActArgs([...OK, '--pares', '0'], false)).toMatchObject({ apply: false, expectedPairs: 0 })
   })
-  it('sem a confirmação o parse passa (a recusa é da pré-condição (a), que a lista)', () => {
-    expect((parseWindowActArgs(OK.filter(a => a !== '--confirmo-setes-api-parado'), true) as WindowActOptions).setesApiStopped).toBe(false)
+  it('sem a confirmação o parse passa (a (a) a cobra: aviso no ensaio, recusa no --vai)', () => {
+    expect((parseWindowActArgs(OK.filter(a => a !== '--confirmo-setes-api-parado'), false) as WindowActOptions).setesApiStopped).toBe(false)
   })
-  it('recusa argumento desconhecido, repetido, banco fora da regra, e falta do dump ou do retrato', () => {
-    expect(parseWindowActArgs([...OK, '--x'], true)).toEqual({ errors: ['argumento desconhecido: --x'] })
-    expect(parseWindowActArgs([...OK, '--vai', '--vai'], true)).toEqual({ errors: ['argumento repetido: --vai'] })
-    expect((parseWindowActArgs(['--central', 'setes_x', '--auth', 'auth_api', '--dump', 'd', '--retrato', 'r'], false) as any).errors)
-      .toEqual(['--central: setes_central, ou o central falso auth_api_adv*'])
+  it('recusa argumento desconhecido, repetido, e falta do dump ou do retrato', () => {
+    expect(parseWindowActArgs([...OK, '--x'], false)).toEqual({ errors: ['argumento desconhecido: --x'] })
+    expect(parseWindowActArgs([...OK, '--vai', '--vai', '--pares', '1'], false)).toEqual({ errors: ['argumento repetido: --vai'] })
     expect((parseWindowActArgs(['--central', 'setes_central', '--auth', 'auth_api'], false) as any).errors).toEqual([
-      '--dump: o dump do banco da auth-api tirado logo antes do ato (escolha 14)',
-      '--retrato: o retrato dos GRANT de cada conta envolvida (escolha 14)',
+      '--dump: o dump tirado logo antes do ato (escolha 14; B1)',
+      '--retrato: o retrato dos GRANT de cada conta envolvida (escolha 14; B1)',
     ])
   })
-  it('em produção só os nomes reais; fora dela o gêmeo passa', () => {
-    const twin = ['--central', 'auth_api_adv_x_central', '--auth', 'auth_api_adv_x', '--dump', 'd', '--retrato', 'r']
-    expect((parseWindowActArgs(twin, true) as any).errors).toEqual(['em produção, só setes_central e auth_api'])
-    expect(parseWindowActArgs(twin, false)).toMatchObject({ central: 'auth_api_adv_x_central', auth: 'auth_api_adv_x' })
+  it('o gêmeo e a mistura não passam pelo script, em ambiente nenhum (gates A1 e S4)', () => {
+    const args = (central: string, auth: string) => ['--central', central, '--auth', auth, '--dump', 'd', '--retrato', 'r']
+    for (const production of [false, true]) {
+      expect((parseWindowActArgs(args('auth_api_adv_x_central', 'auth_api_adv_x'), production) as any).errors).toEqual([
+        '--central: só setes_central (os gêmeos correm pela suíte ao vivo, não por este script)',
+        '--auth: só auth_api (os gêmeos correm pela suíte ao vivo, não por este script)',
+      ])
+      expect((parseWindowActArgs(args('auth_api_adv_x_central', 'auth_api'), production) as any).errors).toHaveLength(1)
+      expect((parseWindowActArgs(args('setes_central', 'auth_api_adv_x'), production) as any).errors).toHaveLength(1)
+    }
+  })
+})
+
+describe('os bancos formam par (gate A1)', () => {
+  it('no ato da janela: os dois reais, ou o gêmeo e o central DELE', () => {
+    expect(namePairProblem('setes_central', 'auth_api')).toBeNull()
+    expect(namePairProblem('auth_api_adv_p7w_abc123_central', 'auth_api_adv_p7w_abc123')).toBeNull()
+    for (const [c, a] of [['auth_api_adv_x_central', 'auth_api'], ['setes_central', 'auth_api_adv_x'], ['auth_api_adv_y_central', 'auth_api_adv_x'],
+      ['setes_x', 'auth_api'], ['auth_api_central', 'auth_api']]) {
+      expect([c, a, namePairProblem(c, a)]).toEqual([c, a, expect.stringMatching(/^os bancos não formam par: /)])
+    }
+  })
+  it('no ato da credencial: o central real só copia para o auth_api real, e o gêmeo para o gêmeo', () => {
+    expect(sourceTargetProblem('setes_central', 'auth_api')).toBeNull()
+    expect(sourceTargetProblem('auth_api_adv_p2_x_src', 'auth_api_adv_p2_x_dst')).toBeNull()
+    expect(sourceTargetProblem('auth_api_adv_x_central', 'auth_api')).toMatch(/^Origem e destino não formam par: /)
+    expect(sourceTargetProblem('setes_central', 'auth_api_adv_x')).toMatch(/^Origem e destino não formam par: /)
+    expect(sourceTargetProblem('setes_central', 'setes_setes')).toBe('Banco de destino inválido: setes_setes')
+    expect(sourceTargetProblem('setes_x', 'auth_api')).toBe('Banco de origem inválido: setes_x')
+  })
+})
+
+describe('as contas na forma da casa (gate A15)', () => {
+  it('accountSql recusa nome e host fora da forma', () => {
+    expect(accountSql({ user: 'auth_api', host: '%' })).toBe("'auth_api'@'%'")
+    expect(() => accountSql({ user: "x'@'%' IDENTIFIED BY 'y", host: '%' })).toThrow(/conta fora da forma/)
+    expect(() => accountSql({ user: 'auth_api', host: "%' OR '1" })).toThrow(/conta fora da forma/)
+  })
+})
+
+describe('o dump lido em fluxo: os bancos, a 005 e o fim (gates A13 e S9)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-p7-dump-'))
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const write = (name: string, text: string) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f }
+  const full = [
+    '-- MariaDB dump 10.19', 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `setes_central` /*!40100 DEFAULT CHARACTER SET utf8mb4 */;',
+    'INSERT INTO `tb_x` VALUES (1,\'ação\');', 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `auth_api`;',
+    "INSERT INTO `_migrations` VALUES ('auth-api','001','a','2026-12-15'),('auth-api','005','b','2026-12-15');",
+    'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `setes_setes`;', '-- Dump completed on 2026-12-16 10:00:00', '',
+  ].join('\n')
+  it('em pedaços pequenos (o padrão cortado entre dois pedaços) lê o mesmo que inteiro', () => {
+    const f = write('full.sql', full)
+    for (const chunk of [7, 64, 1 << 20]) {
+      const d = scanDump(f, chunk)
+      expect([chunk, [...d.databases].sort(), d.has005, d.completed]).toEqual([chunk, ['auth_api', 'setes_central', 'setes_setes'], true, true])
+    }
+  })
+  it('sem a 005, sem o fim, sem um banco: cada falta aparece', () => {
+    const d = scanDump(write('cut.sql', full.replace("('auth-api','005','b','2026-12-15')", "('auth-api','004','b','2026-12-15')")
+      .replace('-- Dump completed on 2026-12-16 10:00:00', '').replace('`setes_setes`', '`outro`')), 5)
+    expect([[...d.databases].sort(), d.has005, d.completed]).toEqual([['auth_api', 'outro', 'setes_central'], false, false])
   })
 })
 
@@ -81,6 +145,76 @@ describe('a leitura dos GRANT', () => {
   })
 })
 
+describe('a leitura ESTRITA dos GRANT (gate A2)', () => {
+  it('papel, PROXY, rotina e SET DEFAULT ROLE não se leem: vão para unknown, sem o hash', () => {
+    const g = readGrantLines([
+      "GRANT USAGE ON *.* TO `auth_api`@`%` IDENTIFIED BY PASSWORD '*ABCDEF'",
+      'GRANT `papel_x` TO `auth_api`@`%`',
+      "GRANT PROXY ON ''@'%' TO 'auth_api'@'%'",
+      'GRANT EXECUTE, ALTER ROUTINE ON PROCEDURE `auth_api`.`sp_x` TO `auth_api`@`%`',
+      'SET DEFAULT ROLE `papel_x` FOR `auth_api`@`%`',
+      "GRANT PROXY ON 'x'@'%' TO 'auth_api'@'%' IDENTIFIED BY PASSWORD '*SEGREDO'",
+    ])
+    expect(g.unknown).toHaveLength(5)
+    expect(g.unknown.join()).not.toContain('SEGREDO')
+    expect(g.map.size).toBe(0)
+  })
+  it('o WITH GRANT OPTION de qualquer linha, inclusive a do USAGE', () => {
+    const g = readGrantLines([
+      "GRANT USAGE ON *.* TO `auth_api`@`%` IDENTIFIED BY PASSWORD '*A' WITH GRANT OPTION",
+      'GRANT SELECT ON `auth_api`.* TO `auth_api`@`%` WITH GRANT OPTION',
+      'GRANT SELECT ON `setes_central`.* TO `auth_api`@`%` WITH MAX_QUERIES_PER_HOUR 10',
+    ])
+    expect(g.grantOption).toEqual(['*.*', '`auth_api`.*'])
+    expect(grantSignature(g.map)).toEqual(['`auth_api`.* SELECT', '`setes_central`.* SELECT'])
+  })
+  it('grantDifferences acusa a linha estranha e o GRANT OPTION em qualquer recorte; a falta e a sobra no recorte', async () => {
+    const conn = (lines: string[]) => ({ query: async () => [lines.map(l => ({ 'Grants for x': l }))] }) as any
+    const a = { user: 'auth_api', host: '%' }
+    const want = ['GRANT SELECT, INSERT ON `auth_api`.* TO `auth_api`@`%`']
+    expect(await grantDifferences(conn(['GRANT USAGE ON *.* TO `auth_api`@`%`', 'GRANT INSERT, SELECT ON `auth_api`.* TO `auth_api`@`%`']), a, want)).toEqual([])
+    expect(await grantDifferences(conn(['GRANT SELECT ON `auth_api`.* TO `auth_api`@`%`', 'GRANT DROP ON `outro`.* TO `auth_api`@`%`']), a, want))
+      .toEqual(["'auth_api'@'%': falta `auth_api`.* INSERT SELECT", "'auth_api'@'%': sobra `auth_api`.* SELECT", "'auth_api'@'%': sobra `outro`.* DROP"])
+    const house = (o: string) => o === '`auth_api`.*'
+    expect(await grantDifferences(conn(['GRANT INSERT, SELECT ON `auth_api`.* TO `auth_api`@`%`', 'GRANT DROP ON `outro`.* TO `auth_api`@`%`',
+      'GRANT `papel` TO `auth_api`@`%`', 'GRANT SELECT ON `x`.* TO `auth_api`@`%` WITH GRANT OPTION']), a, want, house)).toEqual([
+      "'auth_api'@'%': linha que a leitura não reconhece (papel, PROXY ou rotina?) — GRANT `papel` TO `auth_api`@`%`",
+      "'auth_api'@'%': WITH GRANT OPTION em `x`.*",
+    ])
+  })
+  it('os curingas do banco: `\\_` literal, `_` e `%` curingas (gate S10)', () => {
+    expect(dbPatternMatches('setes\\_%', 'setes_central')).toBe(true)
+    expect(dbPatternMatches('setes\\_%', 'setesXcentral')).toBe(false)
+    expect(dbPatternMatches('setes_%', 'setesXcentral')).toBe(true)
+    expect(dbPatternMatches('auth\\_api\\_adv%', 'auth_api_adv_p7w_1_central')).toBe(true)
+    expect(dbPatternMatches('auth\\_api\\_adv%', 'auth_api')).toBe(false)
+    const g = parseGrants(['GRANT SELECT, TRIGGER ON `setes\\_%`.* TO x', 'GRANT DROP ON `setes_central`.`tb_a` TO x', 'GRANT ALTER (`id`) ON `setes_central`.`tb_b` TO x'])
+    expect([...privilegesOn(g, 'setes_central')].sort()).toEqual(['SELECT', 'TRIGGER'])
+    expect([...privilegesOn(g, 'setes_central', '*')].sort()).toEqual(['DROP', 'SELECT', 'TRIGGER'])
+    expect([...privilegesOn(g, 'setes_central', 'tb_b')].sort()).toEqual(['SELECT', 'TRIGGER'])
+    expect(hasPrivilege(g, 'TRIGGER', 'setes_central')).toBe(true)
+    expect(hasPrivilege(g, 'TRIGGER', 'auth_api')).toBe(false)
+  })
+})
+
+describe('as estruturais na (a), com conexão falsa (gate A6)', () => {
+  const conn = (inst: { id: number; s: string; live: number }[], tables: Record<string, string[]>) => ({
+    query: async (sql: string, params?: unknown[]) => {
+      if (/FROM `c`\.tb_institution/.test(sql)) return [inst]
+      if (/information_schema\.TABLES/.test(sql)) return [(tables[String((params as unknown[])[0])] ?? []).map(t => ({ t }))]
+      throw new Error(`consulta inesperada: ${sql}`)
+    },
+  }) as any
+  it('o vivo com as duas tabelas e nome da regra passa; o inativo não conta', async () => {
+    const both = ['tb_institution_has_interface', 'tb_user_has_privilege']
+    expect(await structuralProblems(conn([{ id: 1, s: 'setes_a', live: 1 }, { id: 2, s: 'setes_b', live: 0 }], { setes_a: both }), 'c', { production: false })).toEqual([])
+  })
+  it('sem uma tabela, ou com nome fora da regra, acusa', async () => {
+    expect(await structuralProblems(conn([{ id: 1, s: 'setes_a', live: 1 }, { id: 3, s: 'x y', live: 1 }], { setes_a: ['tb_user_has_privilege'] }), 'c',
+      { production: false })).toEqual(['setes_a: sem tb_institution_has_interface', 'estabelecimento 3: o nome "x y" não passa na regra das procedures'])
+  })
+})
+
 describe('cerca: as constantes do ato são o texto do ops/grants.sql (§1, §1b, §2d (d), §2e)', () => {
   // o arquivo sem o `--` do começo de cada linha, espaços colapsados: as linhas comentadas da janela viram texto comparável
   const grants = fs.readFileSync(path.join(ROOT, 'ops', 'grants.sql'), 'utf8').split(/\r?\n/)
@@ -95,6 +229,10 @@ describe('cerca: as constantes do ato são o texto do ops/grants.sql (§1, §1b,
   it('o hash da dona das views é sorteado, na forma do MariaDB, e não é o da conta-dona', () => {
     expect(VIEW_DEFINER_HASH).toMatch(/^\*[0-9A-F]{40}$/)
     expect(grants).not.toContain(`'auth_api_tenant_writer'@'localhost' IDENTIFIED BY PASSWORD '${VIEW_DEFINER_HASH}'`)
+  })
+  it('§1b em produção: só o ALL da casa — o SELECT do central espera a P-37 (D-AU50 (2); gate S6)', () => {
+    expect(migrationAccountGrants(true)).toEqual(["GRANT ALL PRIVILEGES ON `auth_api`.* TO 'auth_api_migration'@'%'"])
+    expect(migrationAccountGrants(false).filter(s => s.includes('`setes_central`')).length).toBeGreaterThan(0)
   })
   it('o conjunto da conta do serviço: em produção sem o §2 (as cópias)', () => {
     expect(serviceAccountGrants(false).filter(s => s.includes('auth\\_api\\_adv%'))).toHaveLength(1)
@@ -144,7 +282,15 @@ describe('cerca: o §2e cobre exatamente o que o texto das views do central lê 
   })
 })
 
-describe('os seis gatilhos da 091 nos clientes (escolha 15)', () => {
+describe('os seis gatilhos da 091 nos clientes (escolha 15; D-AU60)', () => {
+  it('cada um com a tabela e o evento do nome; o corpo é a lista positiva dos nomes reais', () => {
+    expect(TENANT_FREEZE_SPECS.map(s => `${s.name} ${s.table} ${s.event}`)).toEqual(TENANT_FREEZE_TRIGGERS.map(n => {
+      const m = /^tg_auth_a2_(.+)_(bi|bu|bd)$/.exec(n)!
+      return `${n} ${m[1]} ${({ bi: 'INSERT', bu: 'UPDATE', bd: 'DELETE' } as Record<string, string>)[m[2]]}`
+    }))
+    expect(TENANT_FREEZE_BODY).toContain("NOT IN ('auth_api', 'setes_migration')")
+    expect(TENANT_FREEZE_BODY).toMatch(/^BEGIN .* END$/)
+  })
   it('as duas tabelas × bi, bu, bd', () => {
     expect(TENANT_FREEZE_TRIGGERS).toEqual([
       'tg_auth_a2_tb_institution_has_interface_bi', 'tg_auth_a2_tb_institution_has_interface_bu', 'tg_auth_a2_tb_institution_has_interface_bd',

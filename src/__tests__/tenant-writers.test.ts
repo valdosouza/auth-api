@@ -3,7 +3,7 @@
 // `tb_institution_has_interface` e `tb_user_has_privilege` (todo INSERT/UPDATE montado cita uma das duas), nunca DELETE/REPLACE/TRUNCATE nem
 // DDL fora do DROP/CREATE das próprias procedures; e o instalador (argumentos, marcadores, a cláusula da cópia).
 import fs from 'fs'
-import { TENANT_WRITERS_FILE, tenantWritersStatements, parseTenantWritersArgs, DISPOSABLE_CLAUSE, TENANT_WRITER_PROCEDURES } from '../ops/tenant-writers'
+import { TENANT_WRITERS_FILE, tenantWritersStatements, parseTenantWritersArgs, DISPOSABLE_CLAUSE, TENANT_WRITER_PROCEDURES, verifyTenantWriters } from '../ops/tenant-writers'
 import { DISPOSABLE_SCHEMA_PREFIX } from '../db/tenant-schema'
 
 const SQL = fs.readFileSync(TENANT_WRITERS_FILE, 'utf8').replace(/^--.*$/gm, '')
@@ -53,5 +53,27 @@ describe('cerca das procedures', () => {
       [], ['--house', 'setes_central', '--definer', 'a@b'], ['--house', 'auth_api', '--definer', "x'@'%"],
       ['--house', 'auth_api', '--definer', 'a@b', '--vai'], ['--house', 'auth_api', '--house', 'auth_api', '--definer', 'a@b'],
     ]) expect(parseTenantWritersArgs(bad)).toHaveProperty('errors')
+  })
+})
+
+describe('a conferência das procedures (o ato da janela, (c)) — com conexão falsa (gate A6 do P7)', () => {
+  const D = OPTS.definer
+  const conn = (rows: { name: string; definer: string; security: string }[]) => ({ query: async () => [rows] }) as any
+  const all = (): { name: string; definer: string; security: string }[] => TENANT_WRITER_PROCEDURES.map(name => ({ name, definer: D, security: 'DEFINER' }))
+  it('as cinco, com a conta-dona e SQL SECURITY DEFINER, passam', async () => {
+    expect(await verifyTenantWriters(conn(all()), OPTS)).toEqual([])
+  })
+  it('a que falta, o DEFINER errado, o INVOKER e a procedure fora da lista, cada um acusado', async () => {
+    const rows = all()
+    rows[0] = { ...rows[0], definer: 'setes@%' }
+    rows[1] = { ...rows[1], security: 'INVOKER' }
+    rows.splice(2, 1)
+    rows.push({ name: 'sp_intrusa', definer: D, security: 'DEFINER' })
+    expect(await verifyTenantWriters(conn(rows), OPTS)).toEqual([
+      `auth_api.${TENANT_WRITER_PROCEDURES[0]}: DEFINER setes@%, esperado ${D}`,
+      `auth_api.${TENANT_WRITER_PROCEDURES[1]}: SQL SECURITY INVOKER, esperado DEFINER`,
+      `auth_api.${TENANT_WRITER_PROCEDURES[2]}: ausente`,
+      'auth_api.sp_intrusa: procedure fora da lista',
+    ])
   })
 })

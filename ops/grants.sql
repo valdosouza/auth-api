@@ -23,6 +23,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON `auth_api`.* TO 'auth_api'@'%';
 --     gatilhos da 004 (o carimbo da credencial e o fato). Substitua a senha (nunca versione a real).
 CREATE USER IF NOT EXISTS 'auth_api_migration'@'%' IDENTIFIED BY '<SENHA_AUTH_API_MIGRATION>';
 GRANT ALL PRIVILEGES ON `auth_api`.* TO 'auth_api_migration'@'%';
+--     SÓ FORA DE PRODUÇÃO enquanto a P-37 está aberta (D-AU50 (2); o ato da janela recusa em produção e não cobra estas linhas lá):
 --     O que o ATO DA CREDENCIAL lê no central (D-AU50 (2): a única conta da auth-api que alcança `tb_user.password`), por coluna — a lista
 --     sai de `src/migration/credentials.ts` (CREDENTIAL_ACT_READS, CHILD_COLUMNS), cerca `src/__tests__/central-grant-fence.test.ts`. As
 --     leituras travam (`FOR UPDATE`, `LOCK IN SHARE MODE`); o `npm run test:grants` as roda com `LIMIT 0` numa transação desfeita.
