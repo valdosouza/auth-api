@@ -60,6 +60,8 @@ const DECLARATION = 'contract/registry-declaration.json'
 // auth-api:AUTH.E2.P10 (D-AU41, D-AU35): a 0.6.0 traz também o vetor das views, `auth-api/access-views-vector.json` (subpath pelo molde do
 // da declaração) — o setes-api confere o `information_schema.VIEWS` de cada schema contra ele (`setes-api:AUTH.E7.P2.T6`).
 const VIEWS_VECTOR = 'contract/access-views-vector.json'
+// auth-api:AUTH.E2.P7 (mudança 9 da ficha): a 0.7.0 traz o vetor das views com a dona travada `auth_api_view_definer` como DEFINER das
+// views do central (D-AU52) — a janela da A2.
 
 // auth-api:AUTH.E2.P9 (mudança 4 da ficha `D:\Vault\projetos\auth-api\SUBJECT\AUTH\ficha-auth-e2-p9-access-na-auth-api.md`): a 0.5.0
 // traz o 3º subpath, `./access` (a biblioteca que era `fiscal-api/access`, D-AU40), com o envelope do erro que ela usa — arquivo a arquivo,
@@ -69,7 +71,7 @@ const ACCESS_FILES = ['dist/access.js', 'dist/access.d.ts', 'dist/access/access.
 const RUNNER = path.join(ROOT, 'scripts', 'access-library-runner.cjs')
 const LIBRARY_VECTOR = path.join(ROOT, 'contract', 'access-library-vector.json')
 
-describe('T5/P5/P6/P9/P10 — o pacote `auth-api-0.6.0.tgz` (os subpaths `./fields`, `./access-views` e `./access`, a declaração do registro, o vetor das views e o `setes-db` dentro)', () => {
+describe('T5/P5/P6/P9/P10/P7 — o pacote `auth-api-0.7.0.tgz` (os subpaths `./fields`, `./access-views` e `./access`, a declaração do registro, o vetor das views e o `setes-db` dentro)', () => {
   const ALLOWED = (f: string): boolean =>
     ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/access-views.js', 'dist/access-views.d.ts', ...DB_FILES, ...ACCESS_FILES,
       DECLARATION, VIEWS_VECTOR].includes(f)
@@ -81,12 +83,12 @@ describe('T5/P5/P6/P9/P10 — o pacote `auth-api-0.6.0.tgz` (os subpaths `./fiel
     const packDir = path.join(tmp, 'pack')
     fs.mkdirSync(packDir)
     npm(ROOT, 'pack', '--pack-destination', path.relative(ROOT, packDir).replace(/\\/g, '/'))
-    tgzFile = path.join(packDir, 'auth-api-0.6.0.tgz')
+    tgzFile = path.join(packDir, 'auth-api-0.7.0.tgz')
   })
 
   it('`npm pack --dry-run --json` lista só o permitido: nada de `dist/test-setup`, servidor, `.env`, nem de `contract/` fora a declaração e o vetor das views', () => {
     const [res] = JSON.parse(npm(ROOT, 'pack', '--dry-run', '--json')) as { name: string; version: string; files: { path: string }[]; bundled: string[] }[]
-    expect([res.name, res.version]).toEqual(['auth-api', '0.6.0'])
+    expect([res.name, res.version]).toEqual(['auth-api', '0.7.0'])
     const files = res.files.map(f => f.path.replace(/\\/g, '/'))
     expect(files.filter(f => !ALLOWED(f))).toEqual([])
     for (const must of ['package.json', 'README.md', 'dist/fields.js', 'dist/fields.d.ts', 'dist/fields/fields.js', 'dist/fields/fields.d.ts',

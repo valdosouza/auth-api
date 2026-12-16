@@ -1,6 +1,6 @@
 {
   "name": "auth-api",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Autoridade de acesso do ERP web (Gestão 2027) — porta 3004, /v1, banco próprio auth_api (D-AU1, D-AU4, D-AU7)",
   "exports": {
