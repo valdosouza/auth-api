@@ -207,13 +207,22 @@ describe('a CONTA-DONA (auth_api_tenant_writer@localhost)', () => {
     const [[u]] = await root.query<any[]>(`SHOW CREATE USER '${OWNER}'@'localhost'`)
     expect(String(Object.values(u)[0])).toMatch(/\bACCOUNT LOCK\b/)
   })
-  it('SHOW GRANTS: só SELECT/INSERT/UPDATE nos clientes, a sombra no central e EXECUTE só nas cópias — nada de DELETE/ALL', async () => {
+  // As duas fases, como a conta do serviço acima: com o fato do `auth_api` do dev gravado, a conta-dona tem também as duas linhas da
+  // §2d (d) no banco da casa (`ops/grants.sql`; `ownerWindowGrants` em `src/ops/window-act.ts`, que o ato aplica na (b) e confere na (h)).
+  it('SHOW GRANTS: só SELECT/INSERT/UPDATE nos clientes, a sombra no central e EXECUTE só nas cópias — nada de DELETE/ALL; gravado o fato, também o fato e o EXECUTE na casa', async () => {
+    const [[fact]] = await conn.query<any[]>('SELECT cutover_at FROM auth_api.tb_access_write_cutover WHERE id = 1')
+    const phase = fact.cutover_at === null ? 'antes' : 'depois'
     const lines = (await grantLines(root, `'${OWNER}'@'localhost'`)).filter(l => !/^GRANT USAGE ON \*\.\*/.test(l))
-    expect(lines.sort()).toEqual([
+    const always = [
       `GRANT SELECT, INSERT, UPDATE ON \`setes\\_%\`.* TO \`${OWNER}\`@\`localhost\``,
       `GRANT SELECT, INSERT, UPDATE, EXECUTE ON \`auth\\_api\\_adv%\`.* TO \`${OWNER}\`@\`localhost\``,
       `GRANT SHOW VIEW ON \`setes_central\`.* TO \`${OWNER}\`@\`localhost\``,
-    ].sort())
+    ]
+    const window = [
+      `GRANT EXECUTE ON \`auth_api\`.* TO \`${OWNER}\`@\`localhost\``,
+      `GRANT SELECT ON \`auth_api\`.\`tb_access_write_cutover\` TO \`${OWNER}\`@\`localhost\``,
+    ]
+    expect([phase, lines.sort()]).toEqual([phase, (phase === 'antes' ? always : [...always, ...window]).sort()])
   })
   it('como DEFINER das procedures numa cópia: a chamada da auth_api ESCREVE no cliente (o CALL interno ao sp_atw_assert passa)', async () => {
     await runMigrations(cfg(HOUSE))
