@@ -12,7 +12,7 @@ import { MIGRATIONS_DIR } from '../db/migrations'
 import fs from 'fs'
 import path from 'path'
 import { boot } from '../boot'
-import { migrationConnection, migrationEnv } from '../test-setup/live-accounts'
+import { migrationConnection, migrationEnv, writeCutoverFact } from '../test-setup/live-accounts'
 
 /**
  * AUTH.E2.P2 — suíte AO VIVO em descartáveis: o destino `auth_api_adv_p2_<tag>_dst` (pelas migrations) e uma ORIGEM falsa
@@ -600,5 +600,12 @@ describe('por último — linhas a mais no destino (nada se apaga, nem no teste:
     } finally {
       await plain.end()
     }
+  })
+})
+
+describe('por fim — depois do fato o ato não re-sincroniza (gate A9 do P7; o fato não volta, por isso é o último)', () => {
+  it('com o fato gravado no destino, o ato recusa antes de copiar (a credencial é da auth-api, §11.10)', async () => {
+    await writeCutoverFact(DST)
+    await expect(run(false)).rejects.toThrow(/O fato da janela já foi gravado no `auth_api_adv_p2_[0-9a-f]{6}_dst`: a credencial é da auth-api/)
   })
 })

@@ -24,6 +24,11 @@ export function migrationDbConfig(cfg: AuthDbConfig, env: NodeJS.ProcessEnv = pr
   if (user === cfg.user.trim()) {
     throw new Error(`AUTH_DB_MIGRATION_USER igual a DB_USER (${user}) — a conta de migração e a do serviço são DUAS contas (D-AU50)`)
   }
+  // a conta é ESTA: a única na lista positiva dos gatilhos da 004 e da 005 (gates A8 e S12 do P7 — nem a administrativa, nem a
+  // `setes_migration`, que a D-AU50 recusou para a auth-api)
+  if (user !== MIGRATION_ACCOUNT) {
+    throw new Error(`AUTH_DB_MIGRATION_USER é ${user}: a conta de migração da auth-api é a ${MIGRATION_ACCOUNT} (ops/grants.sql §1b, D-AU50)`)
+  }
   return { host: cfg.host, port: cfg.port, user, password, database: cfg.database, connectionLimit: 1 }
 }
 
@@ -31,6 +36,8 @@ export function migrationDbConfig(cfg: AuthDbConfig, env: NodeJS.ProcessEnv = pr
 export async function assertMigrationAccount(q: Pick<Pool, 'query'>, user: string): Promise<string> {
   const [rows] = await q.query<any[]>('SELECT CURRENT_USER() AS me')
   const me = String((rows as any[])[0]?.me ?? '')
-  if (me.split('@')[0] !== user) throw new Error(`a conta de migração conectou como ${me || 'desconhecida'}, não como ${user}`)
+  if (me.split('@')[0] !== user || user !== MIGRATION_ACCOUNT) {
+    throw new Error(`a conta de migração conectou como ${me || 'desconhecida'}, não como ${MIGRATION_ACCOUNT}`)
+  }
   return me
 }

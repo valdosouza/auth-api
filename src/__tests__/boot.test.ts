@@ -134,6 +134,13 @@ describe('boot (ordem e falha alta)', () => {
     await expect(boot({ ...ENV, AUTH_DB_MIGRATION_USER: 'auth_api' }, same)).rejects.toThrow(/igual a DB_USER/)
     expect(same.order).toEqual([])
   })
+  it('a conta de migração é a auth_api_migration: nem a da casa nem a administrativa (gates A8 e S12 do P7)', async () => {
+    for (const user of ['setes_migration', 'setes', 'root']) {
+      const d = deps(fakePool({ db: 'auth_api', applied: allApplied }))
+      await expect(boot({ ...ENV, AUTH_DB_MIGRATION_USER: user }, d)).rejects.toThrow(/a conta de migração da auth-api é a auth_api_migration/)
+      expect(d.order).toEqual([])
+    }
+  })
   it('a conta de migração que conecta como outra derruba o boot e fecha os dois pools', async () => {
     const pool = fakePool({ db: 'auth_api', applied: allApplied })
     const d = deps(pool, { assertMigrationAccount: async () => { throw new Error('a conta de migração conectou como auth_api@%') } })

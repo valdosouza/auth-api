@@ -104,6 +104,17 @@ export function credentialActReads(src: string, probe = false): CredentialActRea
 export const HASH_SHAPE = /^(scrypt\$N=[0-9]{1,7},r=[0-9]{1,2},p=[0-9]{1,2}\$[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{43}=|[0-9A-Fa-f]{32})$/
 
 export const SOURCE_DB_RE = /^(setes_central|auth_api_adv[a-z0-9_]*)$/
+export const TARGET_DB_RE = /^(auth_api|auth_api_adv[a-z0-9_]*)$/
+
+/** Origem e destino formam par: o central real só copia para o `auth_api` real, e o gêmeo para o gêmeo (gate A1 do P7). */
+export function sourceTargetProblem(sourceDb: string, targetDb: string): string | null {
+  if (!SOURCE_DB_RE.test(sourceDb)) return `Banco de origem inválido: ${sourceDb}`
+  if (!TARGET_DB_RE.test(targetDb)) return `Banco de destino inválido: ${targetDb}`
+  if ((sourceDb === 'setes_central') !== (targetDb === 'auth_api')) {
+    return `Origem e destino não formam par: ${sourceDb} × ${targetDb} (o central real só copia para o auth_api real, e o gêmeo para o gêmeo)`
+  }
+  return null
+}
 
 export interface SourceAccount {
   id: number
@@ -232,7 +243,8 @@ async function write(conn: Connection, sql: string, params: unknown[], target: s
 export async function migrateCredentials(
   conn: Connection, opts: { sourceDb: string; targetDb: string; commit: boolean },
 ): Promise<MigrationReport> {
-  if (!SOURCE_DB_RE.test(opts.sourceDb)) throw new Error(`Banco de origem inválido: ${opts.sourceDb}`)
+  const pair = sourceTargetProblem(opts.sourceDb, opts.targetDb)
+  if (pair) throw new Error(`${pair} — nada lido`)
   const src = q(opts.sourceDb), dst = q(opts.targetDb)
   // D-AU50 (2): só a conta de migração roda o ato — a única da auth-api com o SELECT da senha antiga e a única que os gatilhos da 004
   // dispensam do carimbo com a variável ligada (a administrativa seria carimbada e a re-sincronia acabaria na 1ª rodada)
@@ -275,6 +287,9 @@ async function runAct(conn: Connection, src: string, dst: string, commit: boolea
       id: Number(u.id), password: String(u.password), passwordSetAt: u.password_set_at ?? null,
       passwordAuthorRole: u.password_author_role ?? null, deleted: String(u.deleted), emails: emailsById.get(Number(u.id)) ?? [],
     }))
+    // o FATO da janela, lido travando (§9 regra 2): gravado, a credencial é da auth-api (§11.10) e o ato não re-sincroniza mais (gate A9)
+    const [[cut]] = await conn.query<any[]>(`SELECT cutover_at FROM ${dst}.\`tb_access_write_cutover\` WHERE id = 1 FOR UPDATE`)
+    if (cut?.cutover_at != null) throw new Error(`O fato da janela já foi gravado no ${dst}: a credencial é da auth-api (§11.10); nada gravado`)
     const { rows, problems } = planCredentials(accounts, liveDuplicates)
     if (problems.length) throw new Error(`Censo da credencial recusou o ato (nada gravado):\n  - ${problems.join('\n  - ')}`)
 
