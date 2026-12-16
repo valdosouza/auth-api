@@ -14,6 +14,9 @@ export const MIGRATION_ACCOUNT = 'auth_api_migration'
  * DDL depois da janela; cair para ela esconderia a falta até a 1ª migration). A MESMA conta nos dois papéis também é recusada.
  * Fica fora de `src/db/config.ts`, que está no pacote (os consumidores não sobem a auth-api).
  */
+// Limite (gate A18 do P7, registrado): a senha da conta de migração mora no `.env` que a 3004 carrega e fica no `process.env` depois do
+// boot; quem tomar o processo da 3004 vira a conta de migração (ALL no `auth_api`, inclusive a variável de re-sincronia da 005).
+// Tirá-la do `process.env` não protege nada enquanto ela estiver no arquivo; o desenho que a separa do serviço é do DEPLOY.
 export function migrationDbConfig(cfg: AuthDbConfig, env: NodeJS.ProcessEnv = process.env): AuthDbConfig {
   const user = (env.AUTH_DB_MIGRATION_USER ?? '').trim()
   const password = env.AUTH_DB_MIGRATION_PASSWORD ?? ''
