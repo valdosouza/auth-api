@@ -12,6 +12,11 @@ import { generatorArgs, assertSeclistsSha256, commonEntries, commonPasswordsTxt,
 
 function main() {
   const { seclists, app } = generatorArgs(process.argv.slice(2))
+  // a pasta do app é OBRIGATÓRIA e conferida ANTES de gravar qualquer coisa (gate S15 do P7): sem ela, nada sai
+  const dartFile = path.join(app, 'packages', 'setes_validators', 'lib', 'src', 'common_passwords.g.dart')
+  if (!fs.existsSync(path.dirname(dartFile))) {
+    throw new Error(`setes-app não encontrado em ${app} (falta packages/setes_validators/lib/src) — nada gravado`)
+  }
   const raw = fs.readFileSync(seclists)
   assertSeclistsSha256(raw)
 
@@ -21,10 +26,13 @@ function main() {
   fs.writeFileSync(path.join(root, 'data', 'common-passwords.txt'), commonPasswordsTxt(out), 'utf-8')
   console.log(`[common-passwords] ${out.length} entradas → data/common-passwords.txt`)
 
-  const dartFile = path.join(app, 'packages', 'setes_validators', 'lib', 'src', 'common_passwords.g.dart')
-  if (!fs.existsSync(path.dirname(dartFile))) { console.log(`[common-passwords] setes-app não encontrado em ${app} — cópia Dart NÃO gerada`); return }
   fs.writeFileSync(dartFile, commonPasswordsDart(out), 'utf-8')
   console.log(`[common-passwords] cópia Dart → ${dartFile}`)
 }
 
-main()
+try {
+  main()
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err))
+  process.exit(1)
+}

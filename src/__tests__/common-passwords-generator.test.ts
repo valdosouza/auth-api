@@ -73,6 +73,12 @@ describe('as recusas do gerador', () => {
       expect([noApp.status === 0, noApp.stderr.includes(USAGE)]).toEqual([false, true])
       const wrongSha = run(fake, app)
       expect([wrongSha.status === 0, /SHA-256 do SecLists mudou/.test(wrongSha.stderr)]).toEqual([false, true])
+      // a pasta do app sem o pacote: recusa ANTES de ler a fonte (a mensagem é a da pasta, não a do SHA) — gate S15 do P7
+      const empty = path.join(tmp, 'vazio')
+      fs.mkdirSync(empty)
+      const noPkg = run(fake, empty)
+      expect([noPkg.status === 0, /setes-app não encontrado em .* — nada gravado/.test(noPkg.stderr), /SHA-256/.test(noPkg.stderr)]).toEqual([false, true, false])
+      expect(fs.readdirSync(empty)).toEqual([])
       expect(fs.readFileSync(LIST).equals(before)).toBe(true)
       expect(fs.readdirSync(path.join(app, 'packages', 'setes_validators', 'lib', 'src'))).toEqual([])
     } finally {
