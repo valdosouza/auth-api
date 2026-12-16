@@ -25,6 +25,15 @@ export function npmSwallowedFlags(env: NodeJS.ProcessEnv): string[] {
     .map(k => `--${k.replace(/_/g, '-')}`)
 }
 
+/** O ato que GRAVA no `auth_api` real corre só dentro do ato da janela (`scripts/window-act.ts` (e)), com a 3004 e a 3000 paradas
+ *  (D-AU59): avulso, uma cópia antes da janela com a 3004 no ar arma a recusa da re-execução (re-gate R-A8). O ensaio segue livre, e as
+ *  cópias da suíte (`auth_api_adv*`) também. */
+export function realActRefusal(targetDb: string, commit: boolean): string | null {
+  return commit && targetDb === 'auth_api'
+    ? 'o ato que grava no auth_api corre dentro do ato da janela (scripts/window-act.ts, passo (e)), com a 3004 e a 3000 paradas (D-AU59) — aqui, só o ensaio'
+    : null
+}
+
 export function wantsCommit(args: readonly string[]): boolean {
   return args.includes('--vai') && args.includes('--confirmo-setes-api-parado')
 }

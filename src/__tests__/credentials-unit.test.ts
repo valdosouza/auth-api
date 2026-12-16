@@ -1,5 +1,5 @@
-import { planCredentials, childResync, HASH_SHAPE, SOURCE_DB_RE, SourceAccount } from '../migration/credentials'
-import { argumentErrors, npmSwallowedFlags, wantsCommit } from '../../scripts/migrate-credentials-args'
+import { planCredentials, childResync, HASH_SHAPE, SOURCE_DB_RE, SourceAccount, migrateCredentials } from '../migration/credentials'
+import { argumentErrors, npmSwallowedFlags, wantsCommit, realActRefusal } from '../../scripts/migrate-credentials-args'
 import { isCheckViolationOf, isDataTooLong } from 'setes-db/probes'
 import { CREDENTIAL_CHECK_PROBES, CREDENTIAL_LENGTH_PROBE } from '../db/credential-schema'
 
@@ -137,5 +137,22 @@ describe('achados do gate adversarial (sem banco)', () => {
   it('censo: e-mail em branco e papel sem instante', () => {
     expect(planCredentials([acc(9, { emails: ['   '] })]).problems.join()).toMatch(/conta 9: e-mail de login em branco/)
     expect(planCredentials([acc(10, { passwordSetAt: null })]).problems.join()).toMatch(/conta 10: papel .* sem o instante/)
+  })
+})
+
+describe('o ato avulso e o par dos bancos (re-gates R-A8 e R-A2 do P7)', () => {
+  it('o ato que GRAVA no auth_api real corre só dentro da janela; o ensaio e as cópias seguem livres', () => {
+    expect(realActRefusal('auth_api', true)).toMatch(/^o ato que grava no auth_api corre dentro do ato da janela \(scripts\/window-act\.ts, passo \(e\)\)/)
+    expect(realActRefusal('auth_api', false)).toBeNull()
+    expect(realActRefusal('auth_api_adv_p2_x_dst', true)).toBeNull()
+  })
+  it('o ato da credencial recusa a mistura ANTES de qualquer consulta', async () => {
+    const asked: string[] = []
+    const conn = { query: async (sql: string) => { asked.push(sql); throw new Error('não devia consultar') } } as any
+    await expect(migrateCredentials(conn, { sourceDb: 'setes_central', targetDb: 'auth_api_adv_x', commit: false }))
+      .rejects.toThrow(/^Origem e destino não formam par: .* — nada lido$/)
+    await expect(migrateCredentials(conn, { sourceDb: 'auth_api_adv_x_central', targetDb: 'auth_api', commit: false }))
+      .rejects.toThrow(/^Origem e destino não formam par: .* — nada lido$/)
+    expect(asked).toEqual([])
   })
 })
