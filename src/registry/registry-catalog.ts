@@ -170,8 +170,7 @@ export function registryCatalogLines(p: RegistryCatalogProblems): string[] {
 export interface CatalogQueryable { query: (sql: string) => Promise<unknown> }
 
 /** As leituras do central (só SELECT; as colunas da lista `CENTRAL_READS`). */
-export async function readCatalogFacts(q: CatalogQueryable): Promise<CatalogFacts> {
-  const C = central()
+export async function readCatalogFacts(q: CatalogQueryable, C: string = central()): Promise<CatalogFacts> {
   const rowsOf = async (sql: string): Promise<any[]> => {
     const r = await q.query(sql) as unknown[]
     return Array.isArray(r) && Array.isArray(r[0]) ? r[0] as any[] : []

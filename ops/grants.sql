@@ -10,7 +10,8 @@ CREATE USER IF NOT EXISTS 'auth_api'@'%' IDENTIFIED BY '<SENHA_AUTH_API>';
 -- 1. auth-api:AUTH.E2.P7.T7 (D-AU50 (1)): a conta do SERVIÇO no banco da casa só lê, grava e chama as procedures (as da D-AU26) — sem
 --    DDL nem TRIGGER; quem cria o banco, aplica as migrations e sonda os gatilhos é a conta de MIGRAÇÃO (§1b). Até a janela da A2 a
 --    `auth_api` do dev tem ALL aqui (o texto anterior desta linha); na janela (ficha do P7, B5), DEPOIS do 1º boot com a conta de
---    migração (a 004 refaz os gatilhos com ela como DEFINER — sem isso o REVOKE derrubaria o boot):
+--    migração (a 004 refaz os gatilhos com ela como DEFINER — sem isso o REVOKE derrubaria o boot), o ATO DA JANELA aplica
+--    (`scripts/window-act.ts` (b); o texto é o das constantes de `src/ops/window-act.ts`, cerca `src/__tests__/window-act.test.ts`):
 --      REVOKE ALL PRIVILEGES ON `auth_api`.* FROM 'auth_api'@'%';
 --    e então esta linha. Num ambiente novo (produção), só esta linha.
 GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON `auth_api`.* TO 'auth_api'@'%';
@@ -126,14 +127,33 @@ CREATE USER IF NOT EXISTS 'auth_api_adv_sync'@'%' IDENTIFIED BY '<senha-de-teste
 GRANT SELECT, INSERT, UPDATE ON `auth\_api\_adv%`.* TO 'auth_api_adv_sync'@'%';
 CREATE USER IF NOT EXISTS 'auth_api_adv_exec'@'%' IDENTIFIED BY '<senha-de-teste-sem-ddl>';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `auth\_api\_adv%`.* TO 'auth_api_adv_exec'@'%';
--- (d) NA JANELA (não neste script: o GRANT de TABELA exige a tabela, e o `auth_api` real não existe no dev — o EXECUTE de banco não
---     exigiria, mas vai junto para a conta-dona não ganhar nada no `auth_api` antes da janela; sem prova automática da forma de produção:
---     item do checklist da janela, conferido com SHOW GRANTS depois de aplicar): a conta-dona lê o fato e
+-- (d) NA JANELA (não neste script: o ATO DA JANELA as aplica, `scripts/window-act.ts` (b), e as confere por SHOW GRANTS contra as
+--     constantes de `src/ops/window-act.ts` — o mesmo texto destas linhas, cerca `src/__tests__/window-act.test.ts`; aplicadas antes, a
+--     conta-dona ganharia o banco da casa antes da janela): a conta-dona lê o fato e
 --     EXECUTA o validador — as quatro procedures fazem `CALL sp_atw_assert` por dentro, e numa rotina `SQL SECURITY DEFINER` esse CALL é
 --     conferido contra o DEFINER (o EXECUTE automático vai para quem CRIA a rotina, não para o DEFINER — gates de 2026-12-13):
 --       GRANT SELECT ON `auth_api`.`tb_access_write_cutover` TO 'auth_api_tenant_writer'@'localhost';
 --       GRANT EXECUTE ON `auth_api`.* TO 'auth_api_tenant_writer'@'localhost';
---     e as procedures são instaladas no `auth_api` com `--definer auth_api_tenant_writer@localhost`.
+--     e as procedures são instaladas no `auth_api` com `--definer auth_api_tenant_writer@localhost` (o (c) do ato).
+
+-- 2e. NA JANELA (auth-api:AUTH.E2.P7.T10; D-AU52) — a DONA das views do central (`vw_interface_catalog`, `vw_user_link`,
+--     `vw_interface_privilege`, etapa `window` de `scripts/access-views.ts`): bloqueada como a conta-dona (§2d (b): hash de 40 dígitos
+--     SORTEADOS, ACCOUNT LOCK), com SELECT por COLUNA só no que o texto das views LÊ (`src/access-views/text.ts`; em `tb_user` só `id`,
+--     `active` e `deleted` — nunca a senha antiga), a `vw_interface_catalog` inteira (a view do par a lê) e o instante da senha da
+--     credencial. Não neste script: o ATO DA JANELA a cria e a confere (`scripts/window-act.ts` (b) e (e)); as linhas são o texto das
+--     constantes de `src/ops/window-act.ts` (cerca `src/__tests__/window-act.test.ts`, que também confere a lista contra o texto das views):
+--       CREATE USER IF NOT EXISTS 'auth_api_view_definer'@'localhost' IDENTIFIED BY PASSWORD '*02C703487416C28619DAF3A3093C0CE6044C15EC' ACCOUNT LOCK;
+--       ALTER USER 'auth_api_view_definer'@'localhost' ACCOUNT LOCK;
+--       GRANT SELECT (`id`, `i18n_key`, `deleted`) ON `setes_central`.`tb_interface` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`tb_user_id`, `tb_institution_id`, `kind`, `active`, `deleted`) ON `setes_central`.`tb_institution_has_user` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`id`, `active`, `deleted`) ON `setes_central`.`tb_user` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`id`, `schema_name`, `active`, `deleted`) ON `setes_central`.`tb_institution` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`id`, `description`, `deleted`) ON `setes_central`.`tb_privilege` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`tb_interface_id`, `tb_privilege_id`, `active`, `deleted`) ON `setes_central`.`tb_interface_has_privilege` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`tb_interface_id`, `deleted`) ON `setes_central`.`tb_interface_has_config` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`tb_interface_id`, `deleted`) ON `setes_central`.`tb_interface_has_field` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT ON `setes_central`.`vw_interface_catalog` TO 'auth_api_view_definer'@'localhost';
+--       GRANT SELECT (`tb_user_id`, `password_set_at`, `deleted`) ON `auth_api`.`tb_user_credential` TO 'auth_api_view_definer'@'localhost';
 
 -- 3. Conferência (suíte `npm run test:grants`, src/__tests__/grants.live.test.ts), pela conexão do 'auth_api':
 --    - `SELECT password FROM setes_central.tb_user LIMIT 1`      → ER_TABLEACCESS_DENIED_ERROR (ou ER_DBACCESS_DENIED_ERROR)

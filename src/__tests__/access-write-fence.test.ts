@@ -5,7 +5,10 @@
 //   (2) o repositório de escritor não abre conexão nem transação (não importa o pool, não chama `getConnection`/`beginTransaction`): ele só
 //       recebe a conexão de `withAccessWrite` — e quem abre transação no `src` é uma lista fechada;
 //   (3) o aceite do convite no login (D-AU31) lê o fato com `readAccessWriteCutover` ANTES do UPDATE;
-//   (4) nenhum código do serviço nem script grava `tb_access_write_cutover` (só o ato da janela, fora deste repositório, e a migration 003).
+//   (4) nenhum código do serviço nem script grava `tb_access_write_cutover`, nem pelo nome qualificado (`` `banco`.tb_access_write_cutover ``):
+//       só o ATO DA JANELA (`src/ops/window-act.ts`, a lista do ATO — AUTH.E2.P7.T10), a migration 003 e o ajudante da suíte que grava o
+//       fato nos descartáveis (`src/test-setup/live-accounts.ts`, só `auth_api_adv*`).
+// A lista do ATO é aceita nos itens (1), (2) e (4): o ato da janela grava o registro do central, o fato e chama o ato da credencial.
 import fs from 'fs'
 import path from 'path'
 import { CENTRAL_WRITES } from '../login/central-readiness'
@@ -38,6 +41,12 @@ const P3_CREDENTIAL_WRITERS: readonly string[] = [
   'src/db/credential-schema.ts',          // a sonda do boot da 002: transação SEMPRE desfeita
 ]
 
+/** O ATO DA JANELA (AUTH.E2.P7.T10): um arquivo só, aceito nos itens (1), (2) e (4). */
+const WINDOW_ACT: readonly string[] = ['src/ops/window-act.ts']
+
+/** O ajudante da suíte que grava o fato nos descartáveis (`auth_api_adv*`; recusa outro nome) — aceito só no item (4). */
+const SUITE_FACT_WRITERS: readonly string[] = ['src/test-setup/live-accounts.ts']
+
 /** Quem abre conexão/transação no `src`: o fato da janela e o login do P3 (que lê o fato pelo item (3)). */
 const TRANSACTION_OPENERS: readonly string[] = [
   'src/access-write/with-access-write.ts', 'src/db/credential-schema.ts', 'src/login/auth.service.ts', 'src/login/super-password-reset.ts',
@@ -53,6 +62,7 @@ describe('cerca da escrita de acesso (mudança 2)', () => {
   it('(1) SQL de escrita de acesso só em repositório de escritor nomeado', () => {
     const offenders = SRC.filter(f => {
       const c = code(f)
+      if (WINDOW_ACT.includes(f)) return false
       if (CENTRAL_WRITE_RE.test(c) || CALL_RE.test(c)) return !WRITER_REPOSITORIES.includes(f)
       if (CREDENTIAL_WRITE_RE.test(c)) return !WRITER_REPOSITORIES.includes(f) && !P3_CREDENTIAL_WRITERS.includes(f)
       return false
@@ -66,7 +76,7 @@ describe('cerca da escrita de acesso (mudança 2)', () => {
 
   it('(2) quem abre conexão ou transação é uma lista fechada; repositório de escritor novo só recebe a conexão', () => {
     const openers = SRC.filter(f => /\.(?:getConnection|beginTransaction)\s*\(/.test(code(f)))
-    expect(openers.filter(f => !TRANSACTION_OPENERS.includes(f))).toEqual([])
+    expect(openers.filter(f => !TRANSACTION_OPENERS.includes(f) && !WINDOW_ACT.includes(f))).toEqual([])
     for (const f of WRITER_REPOSITORIES.filter(f => !P3_CREDENTIAL_WRITERS.includes(f))) {
       expect([f, /\.(?:getConnection|beginTransaction)\s*\(|^import (?!type )[^\n]*from '\.\.\/db\/connection'/m.test(code(f))]).toEqual([f, false])
     }
@@ -101,8 +111,11 @@ describe('cerca da escrita de acesso (mudança 2)', () => {
     expect(fact).toBeLessThan(body.indexOf('UPDATE'))
   })
 
-  it('(4) nenhum código do serviço nem script grava o fato da janela', () => {
-    const W = /\b(?:INSERT\s+INTO|UPDATE|REPLACE\s+INTO|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+`?tb_access_write_cutover\b/i
-    expect([...SRC, ...SCRIPTS].filter(f => W.test(read(f)))).toEqual([])
+  it('(4) nenhum código do serviço nem script grava o fato da janela, nem pelo nome qualificado', () => {
+    const W = /\b(?:INSERT\s+INTO|UPDATE|REPLACE\s+INTO|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:[^\s;]*\.)?`?tb_access_write_cutover\b/i
+    const writers = [...SRC, ...SCRIPTS].filter(f => W.test(read(f)))
+    expect(writers.filter(f => !WINDOW_ACT.includes(f) && !SUITE_FACT_WRITERS.includes(f))).toEqual([])
+    // a cerca acha o que existe: o ato e o ajudante da suíte gravam pelo nome qualificado
+    expect(writers.sort()).toEqual([...WINDOW_ACT, ...SUITE_FACT_WRITERS].sort())
   })
 })

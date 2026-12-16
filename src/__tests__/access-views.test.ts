@@ -140,7 +140,8 @@ describe('mudança 3 — "um SQL só" (T3, D-AU29): o par que EXISTE é lido só
     const fs = require('fs') as typeof import('fs')
     const path = require('path') as typeof import('path')
     const SRC = path.resolve(__dirname, '..')
-    const ALLOWED = ['access-views/', 'registry/', 'login/central-readiness.ts', 'ops/access-freeze.ts', 'ops/access-views.ts']   // o aplicador só confere a tabela no information_schema
+    const ALLOWED = ['access-views/', 'registry/', 'login/central-readiness.ts', 'ops/access-freeze.ts', 'ops/access-views.ts',   // o aplicador só confere a tabela no information_schema
+      'ops/window-act.ts']   // AUTH.E2.P7.T10: o ato da janela — o §2e da dona das views, a pré-condição (a) e a saída dos pares derivados (g), D-AU29
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory()
       ? (e.name === '__tests__' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : [])
     const hits = walk(SRC).map(f => path.relative(SRC, f).split(path.sep).join('/'))

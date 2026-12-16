@@ -2,8 +2,8 @@
 import { createHash } from 'crypto'
 import { centralViewStatements, tenantViewStatements, VIEW_COLUMNS } from './views'
 
-/** A conta DEFINER de exemplo do vetor (a de migração da produção ainda não tem nome — `AUTH.E2.P7.T7`). */
-export const VECTOR_DEFINER = "'setes_migration'@'%'"
+/** A conta DEFINER das views do central (D-AU52; AUTH.E2.P7.T10): a dona travada `auth_api_view_definer` (`ops/grants.sql` §2e). */
+export const VECTOR_DEFINER = "'auth_api_view_definer'@'localhost'"
 
 function entries(statements: string[]): { sql: string; sha256: string }[] {
   return statements.map(sql => ({ sql, sha256: createHash('sha256').update(sql, 'utf8').digest('hex') }))

@@ -52,3 +52,29 @@ export async function installTenantWriters(conn: Pick<Connection, 'query'>, opts
   for (const stmt of tenantWritersStatements(opts)) await conn.query(stmt)
   return [...TENANT_WRITER_PROCEDURES]
 }
+
+/**
+ * Confere as procedures instaladas (auth-api:AUTH.E2.P7.T10, o (c) do ato da janela): os nomes de TENANT_WRITER_PROCEDURES, nem mais nem
+ * menos, cada uma com o DEFINER pedido e `SQL SECURITY DEFINER`, lidos em `information_schema.ROUTINES` (o modo da sessão de criação
+ * fica de fora: `sql-fence.test.ts` proíbe o nome dele no código). Devolve os problemas; vazio = conferido.
+ */
+export async function verifyTenantWriters(conn: Pick<Connection, 'query'>, opts: TenantWritersOptions): Promise<string[]> {
+  const parsed = parseTenantWritersArgs(['--house', opts.house, '--definer', opts.definer, ...(opts.allowDisposable ? ['--allow-disposable'] : [])])
+  if ('errors' in parsed) throw new Error(parsed.errors.join('; '))
+  const [rows] = await conn.query(
+    `SELECT ROUTINE_NAME AS name, DEFINER AS definer, SECURITY_TYPE AS security
+       FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE' ORDER BY ROUTINE_NAME`, [opts.house]) as unknown as [
+    { name: string; definer: string; security: string }[]]
+  const problems: string[] = []
+  const found = new Map(rows.map(r => [String(r.name), r]))
+  for (const name of TENANT_WRITER_PROCEDURES) {
+    const r = found.get(name)
+    if (!r) { problems.push(`${opts.house}.${name}: ausente`); continue }
+    if (String(r.definer) !== opts.definer) problems.push(`${opts.house}.${name}: DEFINER ${r.definer}, esperado ${opts.definer}`)
+    if (String(r.security) !== 'DEFINER') problems.push(`${opts.house}.${name}: SQL SECURITY ${r.security}, esperado DEFINER`)
+  }
+  for (const name of found.keys()) {
+    if (!(TENANT_WRITER_PROCEDURES as readonly string[]).includes(name)) problems.push(`${opts.house}.${name}: procedure fora da lista`)
+  }
+  return problems
+}
