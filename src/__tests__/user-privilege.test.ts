@@ -190,9 +190,12 @@ describe('T3 (D-GE3) — a concessão é da institution ALVO (matriz e filial no
   })
   it('cerca: todo SQL do código que toca tb_user_has_privilege nomeia a institution da concessão', () => {
     const root = path.join(__dirname, '..')
+    // o código do serviço: fora dos testes (`__tests__` e as cercas `*.test.ts` de `src/fence/`, que citam a tabela nos gatilhos da 091)
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory()
-      ? (e.name === '__tests__' ? [] : walk(path.join(d, e.name))) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : [])
-    const hits = walk(root).flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/`[^`]*tb_user_has_privilege[^`]*`/g)].map(x => [path.relative(root, f), x[0]]))
+      ? (e.name === '__tests__' ? [] : walk(path.join(d, e.name))) : /\.ts$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [path.join(d, e.name)] : [])
+    // sem as linhas de comentário (como a cerca da licença): uma crase de comentário desemparelha o recorte por crase (AUTH.E2.P7, mudança 10)
+    const code = (f: string) => fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    const hits = walk(root).flatMap(f => [...code(f).matchAll(/`[^`]*tb_user_has_privilege[^`]*`/g)].map(x => [path.relative(root, f), x[0]]))
     expect(hits.length).toBeGreaterThan(0)
     // auth-api:AUTH.E2.P5: o TEXTO das views (`src/access-views/`, crases escapadas — o recorte por crase não o lê) é conferido renderizado:
     // a `vw_user_access` amarra a concessão à institution do ALCANCE (a linha da 076)

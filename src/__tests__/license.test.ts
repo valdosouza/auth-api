@@ -426,10 +426,11 @@ describe('cerca: o escritor da licença e o passo do boot', () => {
     expect(writers).toEqual([])
     expect(code('license/license.ts')).not.toMatch(/\.query\([^)]*CALL/)
   })
+  // auth-api:AUTH.E2.P7 (mudança 5): o boot lê o fato da janela pela conta de migração (`migrationPool`, `src/boot.ts`)
   it('o boot chama o passo das estruturais DEPOIS do fato da janela (comentários não contam)', () => {
     const b = code('boot.ts')
-    expect(b.indexOf('deps.assertCutover(pool)')).toBeGreaterThan(-1)
-    expect(b.indexOf('deps.grantStructural(pool)')).toBeGreaterThan(b.indexOf('deps.assertCutover(pool)'))
+    expect(b.indexOf('deps.assertCutover(migrationPool)')).toBeGreaterThan(-1)
+    expect(b.indexOf('deps.grantStructural(pool)')).toBeGreaterThan(b.indexOf('deps.assertCutover(migrationPool)'))
     expect(b).toMatch(/grantStructural: grantStructuralInterfacesToActive/)
   })
 })
