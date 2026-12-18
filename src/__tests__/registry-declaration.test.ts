@@ -178,6 +178,19 @@ describe('composição do CÓDIGO das irmãs (D-AU47) — composeDeclaration', (
   })
 })
 
+describe('o gerador não lê a declaração do setes-api (D-AU47)', () => {
+  it('o código de scripts/setes-api-declaration.ts não carrega a lista, os reservados nem as chaves de rota do setes-api', () => {
+    // comentário não conta (a regra das cercas de texto, `license.test.ts`): o cabeçalho explica o que o script deixou de ler
+    const code = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'setes-api-declaration.ts'), 'utf8')
+      .split(/\r?\n/).filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    expect(code).toMatch(/listGatedRoutes\(\)/)
+    for (const proibido of ['shared/auth/privilege-catalog', 'shared/auth/registry-declaration', 'shared/auth/app-interface-routes',
+      'consumedPrivileges', 'RESERVED_PRIVILEGES', 'APP_INTERFACE_ROUTE_KEYS']) {
+      expect({ proibido, cita: code.includes(proibido) }).toEqual({ proibido, cita: false })
+    }
+  })
+})
+
 describe('o arquivo do pacote é o mesmo que o escritor lê', () => {
   it('DECLARATION_FILE aponta para contract/registry-declaration.json da raiz do repositório', () => {
     expect(path.relative(path.join(__dirname, '..', '..'), DECLARATION_FILE).split(path.sep).join('/')).toBe('contract/registry-declaration.json')

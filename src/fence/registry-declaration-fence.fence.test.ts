@@ -16,6 +16,7 @@ import {
   declarationProblems, composeDeclaration, comparableDeclaration, routesOutsideVocabulary, SetesApiDeclarationDoc, CodePair,
 } from '../registry/declaration-compare'
 import { loadRegistryDeclaration } from '../registry/declaration'
+import { PRIVILEGE_ID, PrivilegeName, pairKey, canonicalKey } from '../registry/registry-guard'
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const SCRIPT = path.join(ROOT, 'scripts', 'setes-api-declaration.ts')
@@ -63,5 +64,23 @@ describe('D-AU38 — cerca de igualdade: o código das três APIs e do app × a 
     const now = composeDeclaration(codePairs(), decl, code.appKeys, {})
     expect(now.problems).toEqual([])
     expect(comparableDeclaration(decl)).toBe(comparableDeclaration(now.declaration))
+  })
+
+  it('… e reprova numa cópia com um par a mais que nenhum código opera, na parte do setes-api (consumidor `api`) — D-AU47', () => {
+    const decl = loadRegistryDeclaration()
+    const pairs = codePairs()
+    const key = (i: string, p: PrivilegeName): string => pairKey(canonicalKey(i), PRIVILEGE_ID[p])
+    const operated = new Set(pairs.map(p => key(p.interface, p.privilege)))
+    const reserved = new Set(decl.reserved.map(r => key(r.interface, r.privilege)))
+    // o primeiro par livre: chaves de rota em ordem alfabética, verbos na ordem do vocabulário (o mesmo do script de prova da ficha)
+    const extra = [...decl.appRouteKeys].sort().flatMap(i => (Object.keys(PRIVILEGE_ID) as PrivilegeName[]).map(p => ({ i, p })))
+      .find(({ i, p }) => !operated.has(key(i, p)) && !reserved.has(key(i, p)))!
+    const copy = { ...decl, consumed: [...decl.consumed, { interface: extra.i, privilege: extra.p, consumers: ['api' as const],
+      where: 'cópia de prova — AUTH.E2.P11' }] }
+    const now = composeDeclaration(pairs, copy, code.appKeys, {})
+    expect(comparableDeclaration(copy)).not.toBe(comparableDeclaration(now.declaration))
+    expect(comparableDeclaration(now.declaration)).toBe(comparableDeclaration(decl))      // o par a mais não volta: não é código
+    expect(declarationProblems(pairs, copy, code.appKeys).map(p => `${p.kind}: ${p.detail}`))
+      .toEqual([`declarado-sem-codigo: ${extra.i} × ${extra.p} declarado (api) e nenhum código o opera`])
   })
 })
