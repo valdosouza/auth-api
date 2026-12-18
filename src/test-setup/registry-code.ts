@@ -10,16 +10,15 @@ import path from 'path'
 import { execSync } from 'child_process'
 import {
   scanTs, repoTsSources, appModuleInterfaces, scanDartFile, appDartSources, appImportGraph, sharedFileInterfaces, expandSharedSite,
-  dartStringConstants, requireSibling, scanNfeApi, SharedConsumerEntry, FoundPair, FenceScan,
+  dartStringConstants, requireSibling, scanNfeApi, installedCoreProblems, SharedConsumerEntry, FoundPair, FenceScan,
   API_PRIMITIVES, API_IMPL, API_DECLARATIONS, API_RESOLVERS, NFSE_PRIMITIVES, NFSE_IMPL, APP_ROUTES_FILE, NFE_BRANCH_FILE,
 } from './registry-fence'
-import { routerPairs, SetesApiDeclarationDoc, CodePair } from '../registry/declaration-compare'
+import { routerPairs, routesOutsideVocabulary, SetesApiDeclarationDoc, CodePair, GEAR_SITE } from '../registry/declaration-compare'
 
 // As peças COMPARTILHADAS do app (fora de `modules/<m>/`) → o motivo e as telas que a derivação pelo grafo NÃO cobre. Cópia de
 // `setes-api src/__tests__/privilege-catalog-fence.test.ts:143-190` @ 2f98087; os motivos do CONFIGURAR citam a D-AU29/D-AU39 (o par da
 // engrenagem é derivado: quem o dá é a vw_interface_privilege), não mais a "REGRA do CONFIGURAR" do setes-api.
 export const CRUD_FILE = 'apps/web/lib/app/shared/session/crud_privileges.dart'
-export const GEAR_FILE = 'apps/web/lib/app/shared/register/register_config_button.dart'
 const PANEL_CONFIGS = 'painel de configurações: só a lista da fábrica, sem "Novo" (onNew nulo) nem ficha — o salvar do valor é CONFIGURAR ' +
   'na tela-alvo (D-PV25/D-PV26: o ALTERAR dos painéis saiu do catálogo)'
 const PANEL_FIELDS = 'painel de campos: só a lista da fábrica, sem "Novo" (onNew nulo) nem ficha — o salvar do campo é CONFIGURAR na ' +
@@ -48,7 +47,7 @@ export const APP_SHARED_CONSUMERS: Readonly<Record<string, SharedConsumerEntry>>
       users: 'a ficha de Usuários não exclui (onDelete nulo — D-PV19: a credencial nunca é excluída, só inativada no vínculo)',
     },
   },
-  [`${GEAR_FILE}: can('CONFIGURAR')`]: {
+  [GEAR_SITE]: {
     reason: 'engrenagem da tela (RegisterConfigButton): aparece só com configs no catálogo e CONFIGURAR na tela atual — par DERIVADO (D-AU39)',
     exclude: {
       'interface-configs': 'o painel não monta a engrenagem (RegisterSearchPage sem configModuleKey) — ele É o painel; o CONFIGURAR dele ' +
@@ -128,4 +127,24 @@ export function readSiblingCode(dirs: SiblingDirs, setesDoc: Pick<SetesApiDeclar
 /** Todos os pares que o código opera: as primitivas e a guarda por roteador do setes-api, a nfse-api, a nfe-api e o app. */
 export function siblingCodePairs(code: SiblingCode, setesDoc: Pick<SetesApiDeclarationDoc, 'routes'>): CodePair[] {
   return [...code.api.pairs, ...code.nfse.pairs, ...code.nfe.pairs, ...code.app.pairs, ...code.sharedPairs, ...routerPairs(setesDoc.routes)]
+}
+
+/**
+ * O que impede ler o código por inteiro (vazio = serve; o gerador recusa com qualquer um): consumo ilegível nas quatro irmãs, peça
+ * compartilhada do app fora do registro (ou registro que apodreceu), o núcleo instalado nas três APIs que não confere, rota da guarda por
+ * roteador fora do vocabulário e módulo guardado sem o `<m>.routes.ts` — os mesmos `it` da cerca.
+ */
+export function siblingCodeProblems(dirs: SiblingDirs, setesDoc: Pick<SetesApiDeclarationDoc, 'gatedModules' | 'routes'>,
+  code: SiblingCode): string[] {
+  return [
+    ...(setesDoc.gatedModules.length ? [] : ['a tabela da guarda por roteador está vazia — o gateway não montou']),
+    ...setesDoc.gatedModules.map(m => `src/modules/${m}/${m}.routes.ts`).filter(f => !fs.existsSync(path.join(dirs.setes, f)))
+      .map(f => `setes-api: módulo guardado sem ${f}`),
+    ...routesOutsideVocabulary(setesDoc.routes),
+    ...installedCoreProblems(dirs.setes, 'setes-api'), ...installedCoreProblems(dirs.nfse, 'nfse-api'),
+    ...installedCoreProblems(dirs.nfe, 'nfe-api'),
+    ...code.api.unresolved, ...code.nfse.unresolved, ...code.nfe.unresolved, ...code.app.unresolved,
+    ...code.app.shared.map(s => s.site).filter(s => !(s in APP_SHARED_CONSUMERS)).map(s => `${s} — can() compartilhado sem registro`),
+    ...Object.keys(APP_SHARED_CONSUMERS).filter(k => !code.app.shared.some(s => s.site === k)).map(k => `${k} — registro sem o site no app`),
+  ]
 }

@@ -58,8 +58,10 @@ describe('D-AU38 — cerca de igualdade: o código das três APIs e do app × a 
     expect(declarationProblems(codePairs(), loadRegistryDeclaration(), code.appKeys).map(p => `${p.kind}: ${p.detail}`)).toEqual([])
   })
 
-  it('o arquivo de contrato é o que o gerador daria hoje (setes-api ∪ nfe-api; o CONFIGURAR da engrenagem derivado)', () => {
-    const now = composeDeclaration(setesDoc, code.nfe.pairs, {})
-    expect(comparableDeclaration(loadRegistryDeclaration())).toBe(comparableDeclaration(now))
+  it('o arquivo de contrato é o que o gerador daria hoje — composto do CÓDIGO das irmãs, não da lista do setes-api (D-AU47)', () => {
+    const decl = loadRegistryDeclaration()
+    const now = composeDeclaration(codePairs(), decl, code.appKeys, {})
+    expect(now.problems).toEqual([])
+    expect(comparableDeclaration(decl)).toBe(comparableDeclaration(now.declaration))
   })
 })

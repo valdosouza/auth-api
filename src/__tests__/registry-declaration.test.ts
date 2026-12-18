@@ -1,14 +1,15 @@
 /// <reference types="jest" />
 // A FONTE da declaração do registro (auth-api:AUTH.E2.P6, D-AU38, ficha mudança 5): o arquivo de contrato `contract/registry-declaration.json`
 // é lido pelo escritor; ausente, ilegível, vazio ou de forma errada → 503. O CONFIGURAR da engrenagem do app é derivado (D-AU39): o
-// registro não o exige, mas ele segue citado como consumidor. A composição (setes-api ∪ nfe-api) é pura e provada aqui.
+// registro não o exige, mas ele segue citado como consumidor. A composição do CÓDIGO das irmãs (auth-api:AUTH.E2.P11, D-AU47) é pura e
+// provada aqui.
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import {
   loadRegistryDeclaration, registryDeclaration, setRegistryDeclaration, declarationFormProblems, DECLARATION_FILE,
 } from '../registry/declaration'
-import { composeDeclaration, comparableDeclaration, DERIVED_GEAR, SetesApiDeclarationDoc, CodePair } from '../registry/declaration-compare'
+import { composeDeclaration, comparableDeclaration, DERIVED_GEAR, GEAR_SITE, ROUTER_SITE, CodePair } from '../registry/declaration-compare'
 import { requiredPairsOf, privilegeConsumersOf, interfaceKeyUses, ConsumedPrivilege, RegistryDeclaration } from '../registry/registry-guard'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-declaration-'))
@@ -97,40 +98,83 @@ describe('o derivado no registro (D-AU39)', () => {
   })
 })
 
-describe('composição (setes-api ∪ nfe-api) — composeDeclaration', () => {
-  const setes: SetesApiDeclarationDoc = {
-    commit: 'abc', gatedModules: ['customers'], routes: [],
-    consumed: [
-      { interface: 'orders', privilege: 'TRANSMITIR', consumers: ['nfse', 'app'], where: 'API da NFS-e' },
-      { interface: 'customers', privilege: 'CONFIGURAR', consumers: ['app'], where: GEAR.where },
-      { interface: 'orders', privilege: 'CONFIGURAR', consumers: ['api', 'app'], where: 'app: engrenagem (RegisterConfigButton) · guarda' },
-      { interface: 'customers', privilege: 'ALTERAR', consumers: ['app', 'api'], where: 'guarda' },
-    ],
-    reserved: OK.reserved, appRouteKeys: ['orders', 'customers'],
-  }
-  const nfe: CodePair[] = [
+describe('composição do CÓDIGO das irmãs (D-AU47) — composeDeclaration', () => {
+  const CRUD = "apps/web/lib/app/shared/session/crud_privileges.dart: can('ALTERAR')"
+  const code: CodePair[] = [
+    { interface: 'customers', privilege: 'ALTERAR', consumer: 'api', site: `${ROUTER_SITE}PUT /api/customers/:id` },
+    { interface: 'customers', privilege: 'ALTERAR', consumer: 'app', site: CRUD },
+    { interface: 'customers', privilege: 'CONFIGURAR', consumer: 'app', site: GEAR_SITE },
+    { interface: 'orders', privilege: 'CONFIGURAR', consumer: 'api', site: 'src/modules/orders/orders.service.ts:3' },
+    { interface: 'orders', privilege: 'CONFIGURAR', consumer: 'app', site: GEAR_SITE },
+    { interface: 'orders', privilege: 'TRANSMITIR', consumer: 'nfse', site: 'src/modules/a.ts:1' },
     { interface: 'orders', privilege: 'TRANSMITIR', consumer: 'nfe', site: 'src/modules/invoices/invoices.routes.ts:41' },
     { interface: 'orders', privilege: 'TRANSMITIR', consumer: 'nfe', site: 'src/modules/invoices/invoices.routes.ts:41' },
-    { interface: 'order-returns', privilege: 'IMPRIMIR', consumer: 'nfe', site: 'src/x.ts:9' },
+    { interface: 'orders', privilege: 'TRANSMITIR', consumer: 'app', site: 'apps/web/lib/app/modules/orders/order_page.dart:9' },
+    { interface: 'service-orders', privilege: 'IMPRIMIR', consumer: 'api', site: 'src/modules/billing/billing.routes.ts:62' },
+    ...['/a', '/b', '/c', '/d', '/e', '/f'].map(p => ({ interface: 'banks', privilege: 'VISUALIZAR' as const, consumer: 'api' as const,
+      site: `${ROUTER_SITE}GET /api/banks${p}` })),
   ]
-  const doc = composeDeclaration(setes, nfe, { 'setes-api': 'abc' })
+  const previous: RegistryDeclaration = {
+    consumed: [
+      { interface: 'customers', privilege: 'ALTERAR', consumers: ['api', 'app'], where: 'texto de hoje, que gente lê no 409' },
+      { interface: 'orders', privilege: 'TRANSMITIR', consumers: ['nfse', 'app'], where: 'API da NFS-e (ainda sem a nfe)' },
+      { interface: 'service-orders', privilege: 'IMPRIMIR', consumers: ['api'], where: 'guarda pelo RAMO', absentBy: 'A-PV12: sem PDF' },
+      { interface: 'customers', privilege: 'EXCLUIR', consumers: ['app'], where: 'par que o código não opera mais' },
+    ],
+    reserved: OK.reserved,
+    appRouteKeys: ['chave-da-declaracao-anterior'],
+  }
+  const { declaration: doc, problems } = composeDeclaration(code, previous, ['orders', 'customers'], { 'setes-api': 'abc' })
+  const by = new Map(doc.consumed.map(c => [`${c.interface}|${c.privilege}`, c]))
 
-  it('par da nfe-api que o setes-api já declara ganha o consumidor `nfe`; par novo entra só com `nfe`', () => {
-    const by = new Map(doc.consumed.map(c => [`${c.interface}|${c.privilege}`, c]))
+  it('os consumidores vêm do código, fundidos por par (api, nfse, nfe, app); par que o código não opera sai', () => {
+    expect(problems).toEqual([])
     expect(by.get('orders|TRANSMITIR')!.consumers).toEqual(['nfse', 'nfe', 'app'])
-    expect(by.get('order-returns|IMPRIMIR')!.consumers).toEqual(['nfe'])
     expect(by.get('customers|ALTERAR')!.consumers).toEqual(['api', 'app'])
+    expect(by.get('orders|CONFIGURAR')!.consumers).toEqual(['api', 'app'])
+    expect(by.has('customers|EXCLUIR')).toBe(false)
   })
-  it('só o CONFIGURAR da engrenagem que é SÓ do app é derivado (o que a API também guarda não é)', () => {
-    const d = doc.consumed.filter(c => c.derivedBy).map(c => c.interface)
-    expect(d).toEqual(['customers'])
+  it('derivado só no CONFIGURAR só do app vindo só da engrenagem (com a API também não é) — D-AU39', () => {
+    expect(doc.consumed.filter(c => c.derivedBy).map(c => [c.interface, c.derivedBy])).toEqual([['customers', DERIVED_GEAR]])
   })
-  it('ordenada e estável; `source` e `where` ficam fora da comparação', () => {
-    expect(doc.consumed.map(c => `${c.interface}|${c.privilege}`))
-      .toEqual(['customers|ALTERAR', 'customers|CONFIGURAR', 'order-returns|IMPRIMIR', 'orders|TRANSMITIR', 'orders|CONFIGURAR'])
+  it('a engrenagem E outro sítio do app no mesmo CONFIGURAR: problema (a D-AU39 não trata o caso misto)', () => {
+    const misto = [...code, { interface: 'customers', privilege: 'CONFIGURAR' as const, consumer: 'app' as const, site: 'apps/x.dart:1' }]
+    const r = composeDeclaration(misto, previous, [], {})
+    expect(r.problems).toEqual([expect.stringMatching(/^customers × CONFIGURAR: a engrenagem E outro sítio do app \(apps\/x\.dart:1\)/)])
+  })
+  it('reservados e a marca `absentBy` vêm da declaração anterior (decisões, D-PV51)', () => {
+    expect(doc.reserved).toEqual(OK.reserved)
+    expect(by.get('service-orders|IMPRIMIR')!.absentBy).toBe('A-PV12: sem PDF')
+  })
+  it('`absentBy` de par que o código não opera mais: problema (a marca não sai calada)', () => {
+    const r = composeDeclaration(code.filter(p => p.interface !== 'service-orders'), previous, [], {})
+    expect(r.problems).toEqual([expect.stringMatching(/^service-orders × IMPRIMIR: marca "ausente por decisão" \(A-PV12: sem PDF\)/)])
+  })
+  it('as chaves de rota vêm do código do app, ordenadas — não da declaração anterior', () => {
     expect(doc.appRouteKeys).toEqual(['customers', 'orders'])
-    const outra = composeDeclaration(setes, [...nfe].reverse().map(p => ({ ...p, site: 'outro:1' })), { 'setes-api': 'xyz' })
-    expect(comparableDeclaration(outra)).toBe(comparableDeclaration(doc))
+  })
+  it('o "onde": o par que segue igual mantém o texto; o novo, ou de consumidores mudados, ganha os sítios do código', () => {
+    expect(by.get('customers|ALTERAR')!.where).toBe('texto de hoje, que gente lê no 409')
+    expect(by.get('service-orders|IMPRIMIR')!.where).toBe('guarda pelo RAMO')
+    expect(by.get('orders|TRANSMITIR')!.where).toBe('API da NFS-e: src/modules/a.ts:1 · API da NF-e: src/modules/invoices/invoices.routes.ts:41 · ' +
+      'app: apps/web/lib/app/modules/orders/order_page.dart:9')
+    expect(by.get('orders|CONFIGURAR')!.where).toBe(`setes-api: src/modules/orders/orders.service.ts:3 · app: ${GEAR_SITE}`)
+    expect(by.get('banks|VISUALIZAR')!.where).toBe(`${ROUTER_SITE}GET /api/banks/a, GET /api/banks/b, GET /api/banks/c, GET /api/banks/d (+2)`)
+  })
+  it('ordenada e estável à ordem do código; `source` e `where` ficam fora da comparação', () => {
+    expect(doc.consumed.map(c => `${c.interface}|${c.privilege}`)).toEqual(['banks|VISUALIZAR', 'customers|ALTERAR', 'customers|CONFIGURAR',
+      'orders|TRANSMITIR', 'orders|CONFIGURAR', 'service-orders|IMPRIMIR'])
+    const outra = composeDeclaration([...code].reverse(), { ...previous, consumed: [] }, ['customers', 'orders'], { 'setes-api': 'xyz' })
+    expect(comparableDeclaration(outra.declaration)).not.toBe(comparableDeclaration(doc))   // sem a marca absentBy da anterior
+    const igual = composeDeclaration([...code].reverse(), previous, ['customers', 'orders'], { 'setes-api': 'xyz' })
+    expect(comparableDeclaration(igual.declaration)).toBe(comparableDeclaration(doc))
+  })
+  it('uma declaração com um par a mais, que nenhum código opera, não é a que o código dá', () => {
+    const maisUm = { ...doc, consumed: [...doc.consumed, { interface: 'customers', privilege: 'IMPRIMIR' as const, consumers: ['api' as const],
+      where: 'cópia de prova' }] }
+    expect(comparableDeclaration(maisUm)).not.toBe(comparableDeclaration(doc))
+    const deNovo = composeDeclaration(code, maisUm, ['customers', 'orders'], {})
+    expect(comparableDeclaration(deNovo.declaration)).toBe(comparableDeclaration(doc))   // o par a mais não volta: não é código
   })
 })
 
