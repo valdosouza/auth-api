@@ -65,7 +65,7 @@ beforeAll(async () => {
     }
   }
   const cfg = (iface: number, name: string, deleted: 'S' | 'N') => r.query(`INSERT INTO ${db.C('tb_interface_has_config')}
-    (tb_interface_id, name, description, kind, created_at, updated_at, deleted) VALUES (?, ?, ?, 'boolean', ?, ?, ?)`, [iface, name, name, NOW, NOW, deleted])
+    (tb_interface_id, name, description, kind, default_content, created_at, updated_at, deleted) VALUES (?, ?, ?, 'boolean', '', ?, ?, ?)`, [iface, name, name, NOW, NOW, deleted])
   await cfg(11, 'sale_x', 'N')
   await cfg(13, 'general_x', 'N')
   await cfg(15, 'report_x', 'S')

@@ -118,8 +118,8 @@ beforeAll(async () => {
     }
   }
   for (const iface of [SALES, GENERAL]) {
-    await r.query(`INSERT INTO ${db.C('tb_interface_has_config')} (tb_interface_id, name, description, kind, created_at, updated_at, deleted)
-      VALUES (?, ?, ?, 'boolean', ?, ?, 'N')`, [iface, `cfg_${iface}`, `cfg_${iface}`, NOW, NOW])
+    await r.query(`INSERT INTO ${db.C('tb_interface_has_config')} (tb_interface_id, name, description, kind, default_content, created_at, updated_at, deleted)
+      VALUES (?, ?, ?, 'boolean', '', ?, ?, 'N')`, [iface, `cfg_${iface}`, `cfg_${iface}`, NOW, NOW])
   }
   // duas contas com senha e e-mail de login (o ato da credencial as copia) e uma falha de login (a filha, com o registro da 005)
   for (const [id, mail, email] of [[51, 61, 'um@p7w.test'], [52, 62, 'dois@p7w.test']] as const) {

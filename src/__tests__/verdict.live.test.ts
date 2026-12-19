@@ -32,8 +32,8 @@ beforeAll(async () => {
         VALUES (?, ?, 'S', ?, ?, 'N')`, [id, p, NOW, NOW])
     }
   }
-  await r.query(`INSERT INTO ${db.C('tb_interface_has_config')} (tb_interface_id, name, description, kind, created_at, updated_at, deleted)
-    VALUES (11, 'sale_x', 'sale_x', 'boolean', ?, ?, 'N')`, [NOW, NOW])
+  await r.query(`INSERT INTO ${db.C('tb_interface_has_config')} (tb_interface_id, name, description, kind, default_content, created_at, updated_at, deleted)
+    VALUES (11, 'sale_x', 'sale_x', 'boolean', '', ?, ?, 'N')`, [NOW, NOW])
   for (const i of [10, 11]) {
     await r.query(`INSERT INTO \`${db.cli}\`.tb_institution_has_interface (tb_institution_id, tb_interface_id, active, created_at, updated_at, deleted)
       VALUES (7, ?, 'S', ?, ?, 'N')`, [i, NOW, NOW])
