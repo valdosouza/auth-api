@@ -4,5 +4,5 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.live.test.ts'],
-  setupFiles: ['<rootDir>/src/test-setup/env.ts'],
+  setupFiles: ['<rootDir>/src/test-setup/env.ts', '<rootDir>/src/test-setup/strict-server.ts'],   // DEPLOY.E1.P1: a suíte como num servidor estrito (D-IB121)
 }

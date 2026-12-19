@@ -42,6 +42,9 @@ beforeAll(async () => {
   const definer = String(me.u)
   await runMigrations(cfg(HOUSE))
   await runMigrations(cfg(HOUSE_PROD))
+  // DEPLOY.E1.P1: a suíte nasce estrita (test-setup/strict-server.ts); a sessão frouxa aqui faz o `it` de ROUTINES.SQL_MODE seguir
+  // provando o SET do PRÓPRIO script (src/ops/tenant-writers.ts), e não o da emulação
+  await root.query(`SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'`)
   await installTenantWriters(root, { house: HOUSE, definer, allowDisposable: true })
   await installTenantWriters(root, { house: HOUSE_PROD, definer, allowDisposable: false })
   await root.query(`CREATE DATABASE \`${CLI}\` CHARACTER SET utf8mb4`)
