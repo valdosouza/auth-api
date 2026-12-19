@@ -138,4 +138,13 @@ describe('AUTH.E3.P1.T3 — o script da A3 esvazia as quatro colunas da cópia a
     // as colunas que ficam são iguais antes e depois, linha a linha pela PK
     expect(await rows(kept)).toEqual(keptBefore)
   })
+
+  // A-6 da ficha: fica permanente no `test:live` — um backup com senhas restaurado no dev o deixa vermelho
+  it('o central do dev está sem a cópia antiga', async () => {
+    const [[r]] = await root.query<any[]>(
+      `SELECT COUNT(*) AS n FROM setes_central.tb_user
+        WHERE password IS NOT NULL OR activation_key IS NOT NULL OR password_set_at IS NOT NULL OR password_author_role IS NOT NULL`)
+    expect(`${Number(r.n)} linha(s) com cópia antiga da senha em setes_central.tb_user`)
+      .toBe('0 linha(s) com cópia antiga da senha em setes_central.tb_user')
+  })
 })
