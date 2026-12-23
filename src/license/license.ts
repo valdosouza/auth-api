@@ -29,13 +29,18 @@ export function isStructuralInterface(interfaceKey: string | null | undefined): 
   return interfaceKey != null && STRUCTURAL_INTERFACE_KEYS.includes(interfaceKey)
 }
 
-export const SUPER_GROUP = 'Super'
+export interface InterfaceDescriptor {
+  id: number; key: string | null; kind: string | null; groupDefault: string | null
+  /** A marca "tela só da Setes" (`vendor_only`, auth-api:AUTH.E4.P1, PM-33): 'S' da Setes, 'N' do cliente. */
+  vendorOnly: string | null
+}
 
-export interface InterfaceDescriptor { id: number; key: string | null; kind: string | null; groupDefault: string | null }
-
-/** VENDÁVEL (D-PV35): tela ('T') ou recurso ('R') fora do grupo Super. */
-export function isSellableInterface(i: Pick<InterfaceDescriptor, 'kind' | 'groupDefault'>): boolean {
-  return (i.kind === 'T' || i.kind === 'R') && i.groupDefault !== SUPER_GROUP
+/**
+ * VENDÁVEL (D-PV35): tela ('T') ou recurso ('R') do CLIENTE — a marca `vendor_only` = 'N' do catálogo central (auth-api:AUTH.E4.P1,
+ * PM-33, SETES-APP#40). O grupo padrão é só rótulo e não entra mais na conta.
+ */
+export function isSellableInterface(i: Pick<InterfaceDescriptor, 'kind' | 'vendorOnly'> & { groupDefault?: string | null }): boolean {
+  return (i.kind === 'T' || i.kind === 'R') && i.vendorOnly === 'N'
 }
 
 export interface InterfaceGrantRow { id: number; description: string | null; groupDefault: string | null; kind: string | null; granted: boolean }
@@ -53,10 +58,11 @@ export async function getInstitutionSchemaName(institutionId: number, q: Queryab
 /** Uma interface VIVA do catálogo central (null = não existe ou excluída). */
 export async function describeInterface(interfaceId: number, q: Queryable = pool): Promise<InterfaceDescriptor | null> {
   const [rows] = await q.query<any[]>(
-    `SELECT id, i18n_key AS interfaceKey, kind, group_default AS groupDefault FROM ${central()}.tb_interface WHERE id = ? AND deleted = 'N'`, [interfaceId])
+    `SELECT id, i18n_key AS interfaceKey, kind, group_default AS groupDefault, vendor_only AS vendorOnly
+     FROM ${central()}.tb_interface WHERE id = ? AND deleted = 'N'`, [interfaceId])
   const r = (rows as any[])[0]
   if (!r) return null
-  return { id: Number(r.id), key: r.interfaceKey ?? null, kind: r.kind ?? null, groupDefault: r.groupDefault ?? null }
+  return { id: Number(r.id), key: r.interfaceKey ?? null, kind: r.kind ?? null, groupDefault: r.groupDefault ?? null, vendorOnly: r.vendorOnly ?? null }
 }
 
 /** Catálogo (central) + a situação do contrato do estabelecimento ALVO (pela chave dele — D-GE4). */
@@ -64,9 +70,9 @@ export async function listInterfacesWithGrant(
   schemaName: string, institutionId: number, opts: { sellableOnly?: boolean } = {}, q: Queryable = pool,
 ): Promise<InterfaceGrantRow[]> {
   const s = tenantSchemaSql(schemaName)
-  const sellable = opts.sellableOnly ? ` AND i.kind IN ('T', 'R') AND (i.group_default IS NULL OR i.group_default <> ?)` : ''
+  // vendável pela marca (auth-api:AUTH.E4.P1): a mesma regra do `isSellableInterface`
+  const sellable = opts.sellableOnly ? ` AND i.kind IN ('T', 'R') AND i.vendor_only = 'N'` : ''
   const params: unknown[] = [institutionId]
-  if (opts.sellableOnly) params.push(SUPER_GROUP)
   const [rows] = await q.query<any[]>(
     `SELECT i.id, i.description, i.group_default AS groupDefault, i.kind,
             CASE WHEN ihi.tb_interface_id IS NOT NULL THEN TRUE ELSE FALSE END AS granted
@@ -241,7 +247,7 @@ export async function saveClientGrant(
       [{ field: 'interfaceId', message: `Fora do catálogo: ${interfaceId}` }], ErrorCodes.VALIDATION_FAILED)
   }
   if (!isSellableInterface(iface)) {
-    throw new HttpError(400, 'A porta delegada só vincula interfaces vendáveis (fora do grupo Super)',
+    throw new HttpError(400, 'A porta delegada só vincula interfaces vendáveis (só telas do cliente)',
       [{ field: 'interfaceId', message: `Interface ${iface.key ?? interfaceId} não é vendável` }], ErrorCodes.INTERFACE_NOT_SELLABLE)
   }
   if (!linked && isStructuralInterface(iface.key)) {

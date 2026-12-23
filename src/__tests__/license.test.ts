@@ -36,20 +36,21 @@ const m = (f: unknown) => f as jest.Mock
 const q = m(pool.query)
 
 // ── o central e os contratos falsos ───────────────────────────────────────────────────────────────────────────────────────────────────
-interface Iface { id: number; k: string; kind: string; group: string; deleted?: boolean }
+// `v` = a marca `vendor_only` (auth-api:AUTH.E4.P1): 'S' nas telas do grupo "Super" dos dados (como o script central 89 faz), 'N' nas outras
+interface Iface { id: number; k: string; kind: string; group: string; v: 'S' | 'N'; deleted?: boolean }
 const CAT: Iface[] = [
-  { id: 1, k: 'users', kind: 'T', group: 'Administração' },
-  { id: 2, k: 'modules', kind: 'T', group: 'Administração' },
-  { id: 3, k: 'interface-configs', kind: 'T', group: 'Administração' },
-  { id: 4, k: 'establishment', kind: 'T', group: 'Administração' },
-  { id: 5, k: 'interface-fields', kind: 'T', group: 'Administração' },
-  { id: 6, k: 'general-configs', kind: 'T', group: 'Administração' },
-  { id: 9, k: 'customers', kind: 'T', group: 'Cadastros' },
-  { id: 10, k: 'export-nfe', kind: 'R', group: 'Fiscal' },
-  { id: 11, k: 'institution-interfaces', kind: 'T', group: 'Super' },
-  { id: 12, k: 'privileges', kind: 'T', group: 'Super' },
-  { id: 13, k: 'old', kind: 'T', group: 'Cadastros', deleted: true },
-  { id: 14, k: 'a-config', kind: 'C', group: 'Cadastros' },
+  { id: 1, k: 'users', kind: 'T', group: 'Administração', v: 'N' },
+  { id: 2, k: 'modules', kind: 'T', group: 'Administração', v: 'N' },
+  { id: 3, k: 'interface-configs', kind: 'T', group: 'Administração', v: 'N' },
+  { id: 4, k: 'establishment', kind: 'T', group: 'Administração', v: 'N' },
+  { id: 5, k: 'interface-fields', kind: 'T', group: 'Administração', v: 'N' },
+  { id: 6, k: 'general-configs', kind: 'T', group: 'Administração', v: 'N' },
+  { id: 9, k: 'customers', kind: 'T', group: 'Cadastros', v: 'N' },
+  { id: 10, k: 'export-nfe', kind: 'R', group: 'Fiscal', v: 'N' },
+  { id: 11, k: 'institution-interfaces', kind: 'T', group: 'Super', v: 'S' },
+  { id: 12, k: 'privileges', kind: 'T', group: 'Super', v: 'S' },
+  { id: 13, k: 'old', kind: 'T', group: 'Cadastros', v: 'N', deleted: true },
+  { id: 14, k: 'a-config', kind: 'C', group: 'Cadastros', v: 'N' },
 ]
 interface Inst { id: number; schema: string; name: string; active: string; deleted?: boolean }
 let catalog: Iface[]
@@ -70,7 +71,7 @@ function answer(sql: string, params: any[] = []): [unknown[], unknown[]] {
   }
   if (/FROM \S+\.tb_interface WHERE id = \? AND deleted = 'N'/.test(s)) {
     const r = catalog.find(i => i.id === params[0] && !i.deleted)
-    return [r ? [{ id: r.id, interfaceKey: r.k, kind: r.kind, groupDefault: r.group }] : [], []]
+    return [r ? [{ id: r.id, interfaceKey: r.k, kind: r.kind, groupDefault: r.group, vendorOnly: r.v }] : [], []]
   }
   if (/WHERE i18n_key IN \(\?\) AND deleted = 'N'/.test(s)) {
     return [catalog.filter(i => !i.deleted && (params[0] as string[]).includes(i.k)).sort((a, b) => a.id - b.id)
@@ -79,7 +80,7 @@ function answer(sql: string, params: any[] = []): [unknown[], unknown[]] {
   if (/LEFT JOIN `(\w+)`\.tb_institution_has_interface/.test(s)) {
     const schema = /LEFT JOIN `(\w+)`/.exec(s)![1]
     const sellableOnly = /i\.kind IN \('T', 'R'\)/.test(s)
-    return [catalog.filter(i => !i.deleted && (!sellableOnly || isSellableInterface({ kind: i.kind, groupDefault: i.group })))
+    return [catalog.filter(i => !i.deleted && (!sellableOnly || isSellableInterface({ kind: i.kind, vendorOnly: i.v })))
       .map(i => {
         const l = licenses.get(`${schema}:${params[0]}:${i.id}`)
         return { id: i.id, description: i.k, groupDefault: i.group, kind: i.kind, granted: l && l.active === 'S' && l.deleted === 'N' ? 1 : 0 }
@@ -184,11 +185,12 @@ describe('D-PV35 — a lista das estruturais e o vendável', () => {
     expect(isStructuralInterface('terminals')).toBe(false)
     expect(isStructuralInterface(null)).toBe(false)
   })
-  it('vendável = T ou R fora do grupo Super', () => {
-    expect(isSellableInterface({ kind: 'T', groupDefault: 'Cadastros' })).toBe(true)
-    expect(isSellableInterface({ kind: 'R', groupDefault: null })).toBe(true)
-    expect(isSellableInterface({ kind: 'C', groupDefault: 'Cadastros' })).toBe(false)
-    expect(isSellableInterface({ kind: 'T', groupDefault: 'Super' })).toBe(false)
+  // auth-api:AUTH.E4.P1 (PM-33): pela marca `vendor_only`, não mais pelo nome do grupo
+  it("vendável = T ou R com a marca 'N'", () => {
+    expect(isSellableInterface({ kind: 'T', vendorOnly: 'N' })).toBe(true)
+    expect(isSellableInterface({ kind: 'R', vendorOnly: 'N' })).toBe(true)
+    expect(isSellableInterface({ kind: 'C', vendorOnly: 'N' })).toBe(false)
+    expect(isSellableInterface({ kind: 'T', vendorOnly: 'S' })).toBe(false)
   })
 })
 
