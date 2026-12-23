@@ -4,6 +4,7 @@ import mysql, { Connection } from 'mysql2/promise'
 import { loadRegistryDeclaration } from '../registry/declaration'
 import { readCatalogFacts, registryCatalogProblems, problemCount } from '../registry/registry-catalog'
 import { PRIVILEGE_ID, CONFIGURE_RULE_KEYS, registryRequires, canonicalKey } from '../registry/registry-guard'
+import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
 
 /**
  * auth-api:AUTH.E2.P6, mudança 7 — a conferência do catálogo AO VIVO, em DESCARTÁVEL (nunca `setes_central` real): central falso
@@ -32,6 +33,7 @@ beforeAll(async () => {
   root = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, dateStrings: true, charset: 'utf8mb4' })
   await root.query(`CREATE DATABASE \`${CENTRAL}\` CHARACTER SET utf8mb4`)
   for (const t of TABLES) await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
+  await ensureInterfaceVendorOnly(root, CENTRAL)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
   for (const [name, id] of Object.entries(PRIVILEGE_ID)) {
     await root.query(`INSERT INTO ${C('tb_privilege')} (id, description, created_at, updated_at, deleted) VALUES (?, ?, ?, ?, 'N')`, [id, name, NOW, NOW])
   }
@@ -40,8 +42,8 @@ beforeAll(async () => {
   let id = 100
   for (const k of [...keys].sort()) {
     ids.set(k, ++id)
-    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, created_at, updated_at, deleted)
-      VALUES (?, 'Cadastros', ?, ?, ?, ?, ?, 'N')`, [id, k, k, screens.has(k) ? 'T' : 'R', NOW, NOW])
+    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+      VALUES (?, 'Cadastros', ?, ?, ?, 'N', ?, ?, 'N')`, [id, k, k, screens.has(k) ? 'T' : 'R', NOW, NOW])
   }
   const pairs = new Set<string>()
   for (const c of DECL.consumed) if (registryRequires(c)) pairs.add(`${canonicalKey(c.interface)}|${PRIVILEGE_ID[c.privilege]}`)

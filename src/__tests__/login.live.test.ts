@@ -21,6 +21,7 @@ import {
 import { assertLoginReady } from '../login/readiness'
 import { CENTRAL_READS } from '../login/central-readiness'
 import { writeCutoverFact } from '../test-setup/live-accounts'
+import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
 
 /**
  * auth-api:AUTH.E2.P3 — suíte AO VIVO do login, em DESCARTÁVEIS (nunca `setes_central` real nem `setes_*`):
@@ -88,6 +89,7 @@ beforeAll(async () => {
   for (const t of Object.keys(CENTRAL_READS).filter(t => !t.startsWith('vw_'))) {
     await root.query(`CREATE TABLE \`${CENTRAL}\`.\`${t}\` LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
   }
+  await ensureInterfaceVendorOnly(root, CENTRAL)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
   // a vw_user_link do sql/70, com o nome do banco trocado
   const sql70 = fs.readFileSync(VIEWS_SQL, 'utf8')
   // auth-api:AUTH.E2.P5: a `vw_interface_catalog` do sql/70 também (a base da `vw_interface_privilege`, que o boot passou a ler — D-AU36)

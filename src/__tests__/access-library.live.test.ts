@@ -50,8 +50,8 @@ beforeAll(async () => {
     await r.query(`INSERT INTO ${db.C('tb_privilege')} (id, description, created_at, updated_at, deleted) VALUES (?, ?, ?, ?, 'N')`, [id, name, NOW, NOW])
   }
   for (const [id, key, privs] of IFACES) {
-    await r.query(`INSERT INTO ${db.C('tb_interface')} (id, group_default, i18n_key, description, kind, created_at, updated_at, deleted)
-      VALUES (?, 'G', ?, ?, 'T', ?, ?, 'N')`, [id, key, key, NOW, NOW])
+    await r.query(`INSERT INTO ${db.C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+      VALUES (?, 'G', ?, ?, 'T', 'N', ?, ?, 'N')`, [id, key, key, NOW, NOW])
     for (const p of privs) {
       await r.query(`INSERT INTO ${db.C('tb_interface_has_privilege')} (tb_interface_id, tb_privilege_id, active, created_at, updated_at, deleted)
         VALUES (?, ?, 'S', ?, ?, 'N')`, [id, p, NOW, NOW])

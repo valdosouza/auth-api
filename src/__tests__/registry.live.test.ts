@@ -10,6 +10,7 @@ import { createPrivilege, editPrivilege, removePrivilege } from '../registry/pri
 import { createInterface, editInterface, removeInterface, fetchInterface } from '../registry/interfaces'
 import { TEST_DECLARATION } from './fixtures/registry-declaration'
 import { writeCutoverFact } from '../test-setup/live-accounts'
+import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 6 — o REGISTRO ao vivo, em DESCARTÁVEIS (nunca `setes_central` real): central falso
@@ -42,13 +43,14 @@ beforeAll(async () => {
   root = await mysql.createConnection({ host, port, user: admin.user, password: admin.password, dateStrings: true, charset: 'utf8mb4' })
   await root.query(`CREATE DATABASE \`${CENTRAL}\` CHARACTER SET utf8mb4`)
   for (const t of TABLES) await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
+  await ensureInterfaceVendorOnly(root, CENTRAL)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
   await runMigrations(cfg(AUTH))
   const now = '2026-12-12 10:00:00'
   for (const [i, v] of VERBS.entries()) {
     await root.query(`INSERT INTO ${C('tb_privilege')} (id, description, created_at, updated_at, deleted) VALUES (?, ?, ?, ?, 'N')`, [i + 1, v, now, now])
   }
-  await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, created_at, updated_at, deleted) VALUES
-    (21, 'Financeiro', 'settlements', 'Baixas', 'T', ?, ?, 'N'), (70, 'Cadastros', 'legacy-report', 'Relatório', 'T', ?, ?, 'N')`, [now, now, now, now])
+  await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted) VALUES
+    (21, 'Financeiro', 'settlements', 'Baixas', 'T', 'N', ?, ?, 'N'), (70, 'Cadastros', 'legacy-report', 'Relatório', 'T', 'N', ?, ?, 'N')`, [now, now, now, now])
   for (const [i, p] of [[21, 1], [21, 2], [21, 3], [21, 6], [21, 8], [70, 6]]) {
     await root.query(`INSERT INTO ${C('tb_interface_has_privilege')} (tb_interface_id, tb_privilege_id, active, created_at, updated_at, deleted)
       VALUES (?, ?, 'S', ?, ?, 'N')`, [i, p, now, now])
@@ -111,6 +113,22 @@ describe('registro ao vivo no central falso', () => {
     await removeInterface(id)
     expect(await rows(`SELECT deleted FROM ${C('tb_interface')} WHERE id = ?`, [id])).toEqual([{ deleted: 'S' }])
     await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_RETIRED' })
+  })
+
+  // auth-api:AUTH.E4.P1 (PM-33): a marca `vendor_only` no central falso na forma do script central 89 (NOT NULL sem DEFAULT, CHECK 'S'/'N')
+  it("a marca: criar com 'S' e com 'N' grava; alterar sem ela a mantém; com ela a muda; o CHECK recusa 'X'", async () => {
+    const s = await createInterface({ vendorOnly: 'S', description: 'Painel da casa', i18nKey: 'house-panel', kind: 'T', groupDefault: 'Vendas' }, [6])
+    const n = await createInterface({ vendorOnly: 'N', description: 'Vale', i18nKey: 'gift-vouchers', kind: 'T', groupDefault: 'Super' }, [6])
+    const mark = async (id: number) => (await rows(`SELECT vendor_only AS v FROM ${C('tb_interface')} WHERE id = ?`, [id]))[0].v
+    expect([await mark(s.id), await mark(n.id)]).toEqual(['S', 'N'])
+    expect((await fetchInterface(s.id)).vendorOnly).toBe('S')
+    await editInterface(s.id, { description: 'Painel', i18nKey: 'house-panel', kind: 'T', groupDefault: 'Vendas' }, [6])
+    expect(await mark(s.id)).toBe('S')
+    await editInterface(s.id, { description: 'Painel', i18nKey: 'house-panel', kind: 'T', groupDefault: 'Vendas', vendorOnly: 'N' }, [6])
+    expect(await mark(s.id)).toBe('N')
+    await expect(root.query(`UPDATE ${C('tb_interface')} SET vendor_only = 'X' WHERE id = ?`, [s.id])).rejects.toMatchObject({ errno: 4025 })
+    await expect(root.query(`UPDATE ${C('tb_interface')} SET vendor_only = 's' WHERE id = ?`, [s.id])).rejects.toMatchObject({ errno: 4025 })
+    expect(await mark(s.id)).toBe('N')
   })
 
   it('D-AU29: a interface com config perde o CONFIGURAR sem recusa', async () => {

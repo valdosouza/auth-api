@@ -12,6 +12,7 @@ import type { AuthDbConfig } from '../../db/config'
 import { runMigrations } from '../../db/migrations'
 import { CENTRAL_READS } from '../../login/central-readiness'
 import { centralViewStatements, tenantViewStatements, type CentralStage } from '../../access-views'
+import { ensureInterfaceVendorOnly } from './interface-vendor-only'
 
 export const CENTRAL_TABLES: readonly string[] = Object.freeze([...new Set([
   ...Object.keys(CENTRAL_READS).filter(t => !t.startsWith('vw_')),
@@ -55,6 +56,7 @@ export async function createAccessDb(prefix: string): Promise<AccessDb> {
 
   await root.query(`CREATE DATABASE \`${central}\` CHARACTER SET utf8mb4`)
   for (const t of CENTRAL_TABLES) await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)
+  await ensureInterfaceVendorOnly(root, central)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
   await root.query(`CREATE DATABASE \`${cli}\` CHARACTER SET utf8mb4`)
   for (const t of CLIENT_TABLES) await root.query(`CREATE TABLE \`${cli}\`.\`${t}\` LIKE \`setes_setes\`.\`${t}\``)
   await runMigrations(cfg(auth))

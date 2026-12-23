@@ -43,7 +43,12 @@ beforeAll(async () => {
   for (const t of CATALOG) {                                         // o catálogo REAL, só lido do central (colunas não geradas)
     const cols = (await db.rows(`SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'setes_central' AND table_name = ?
       AND extra NOT LIKE '%GENERATED%' ORDER BY ordinal_position`, [t])).map(r => `\`${r.c}\``).join(', ')
-    await db.root.query(`INSERT INTO ${db.C(t)} (${cols}) SELECT ${cols} FROM \`setes_central\`.\`${t}\``)
+    // auth-api:AUTH.E4.P1: o falso tem a marca `vendor_only` NOT NULL (a forma do script central 89); a origem, antes do 89, não — a cópia
+    // preenche a marca como o 89 faz ('S' no grupo "Super", senão 'N')
+    const mark = t === 'tb_interface' && !/`vendor_only`/.test(cols)
+    await db.root.query(mark
+      ? `INSERT INTO ${db.C(t)} (${cols}, \`vendor_only\`) SELECT ${cols}, IF(\`group_default\` = 'Super', 'S', 'N') FROM \`setes_central\`.\`${t}\``
+      : `INSERT INTO ${db.C(t)} (${cols}) SELECT ${cols} FROM \`setes_central\`.\`${t}\``)
   }
   const ifaces = await db.rows(`SELECT id FROM ${db.C('tb_interface')} WHERE deleted = 'N'`)
   await db.applyViews()

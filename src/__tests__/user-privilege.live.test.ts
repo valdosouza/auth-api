@@ -9,6 +9,7 @@ import { installTenantWriters } from '../ops/tenant-writers'
 import { fetchUserPrivileges, saveUserPrivileges, PRIVILEGE_VISUALIZAR } from '../user-privilege/user-privilege'
 import type { UserScope } from '../users/users.service'
 import { writeCutoverFact } from '../test-setup/live-accounts'
+import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 10 — a CONCESSÃO ao vivo, em DESCARTÁVEIS (nunca `setes_central` nem `setes_*` reais):
@@ -52,6 +53,7 @@ beforeAll(async () => {
     'tb_interface_has_config', 'tb_interface_has_field']) {
     await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
   }
+  await ensureInterfaceVendorOnly(root, CENTRAL)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
   await root.query(`CREATE DATABASE \`${CLI}\` CHARACTER SET utf8mb4`)
   for (const t of ['tb_institution_has_interface', 'tb_user_has_privilege', 'tb_module', 'tb_module_has_interface']) {
     await root.query(`CREATE TABLE \`${CLI}\`.\`${t}\` LIKE \`setes_setes\`.\`${t}\``)
@@ -75,8 +77,8 @@ beforeAll(async () => {
     await root.query(`INSERT INTO ${C('tb_privilege')} (id, description, created_at, updated_at, deleted) VALUES (?, ?, ?, ?, 'N')`, [id, d, now, now])
   }
   for (const [id, k, group] of [[10, 'customers', 'Cadastros'], [11, 'users', 'Administração'], [12, 'report', 'Relatórios']] as const) {
-    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, created_at, updated_at, deleted)
-      VALUES (?, ?, ?, ?, 'T', ?, ?, 'N')`, [id, group, k, k, now, now])
+    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+      VALUES (?, ?, ?, ?, 'T', 'N', ?, ?, 'N')`, [id, group, k, k, now, now])
   }
   for (const [iface, privs] of [[10, [INC, ALT, EXC, V]], [11, [ALT, V]], [12, [EXC]]] as const) {
     for (const p of privs) {

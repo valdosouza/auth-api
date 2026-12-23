@@ -2,6 +2,7 @@ import 'dotenv/config'
 import crypto from 'crypto'
 import mysql, { Connection } from 'mysql2/promise'
 import { installAccessFreeze, verifyAccessFreeze, AccessFreezeOptions, FROZEN_TABLES } from '../ops/access-freeze'
+import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 11 — os GATILHOS DE LISTA POSITIVA ao vivo, no central FALSO `auth_api_adv_p4f_<tag>_central` (a ESTRUTURA
@@ -38,8 +39,8 @@ function dml(id: number): Record<string, [string, unknown[]][]> {
       [`DELETE FROM ${C('tb_privilege')} WHERE id = ?`, [id]],
     ],
     tb_interface: [
-      [`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, created_at, updated_at, deleted)
-        VALUES (?, 'G', ?, 'I', 'T', ?, ?, 'N')`, [id, `k${id}`, NOW, NOW]],
+      [`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+        VALUES (?, 'G', ?, 'I', 'T', 'N', ?, ?, 'N')`, [id, `k${id}`, NOW, NOW]],
       [`UPDATE ${C('tb_interface')} SET description = 'J' WHERE id = ?`, [id]],
       [`DELETE FROM ${C('tb_interface')} WHERE id = ?`, [id]],
     ],
@@ -69,6 +70,7 @@ beforeAll(async () => {
   adminName = String(me.u).split('@')[0]
   await root.query(`CREATE DATABASE \`${CENTRAL}\` CHARACTER SET utf8mb4`)
   for (const t of FROZEN_TABLES) await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)   // só a ESTRUTURA
+  await ensureInterfaceVendorOnly(root, CENTRAL)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
 })
 
 afterAll(async () => {

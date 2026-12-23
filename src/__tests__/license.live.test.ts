@@ -11,6 +11,7 @@ import {
   fetchGrants, STRUCTURAL_INTERFACE_KEYS,
 } from '../license/license'
 import { writeCutoverFact } from '../test-setup/live-accounts'
+import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
 
 /**
  * auth-api:AUTH.E2.P4, mudança 8 — a LICENÇA ao vivo, em DESCARTÁVEIS (nunca `setes_central` nem `setes_*` reais):
@@ -49,6 +50,7 @@ beforeAll(async () => {
   const [[me]] = await root.query<any[]>('SELECT CURRENT_USER() AS u')
   await root.query(`CREATE DATABASE \`${CENTRAL}\` CHARACTER SET utf8mb4`)
   for (const t of ['tb_institution', 'tb_entity', 'tb_interface']) await root.query(`CREATE TABLE ${C(t)} LIKE \`setes_central\`.\`${t}\``)
+  await ensureInterfaceVendorOnly(root, CENTRAL)   // a forma final do script central 89 (auth-api:AUTH.E4.P1)
   for (const db of [CLI1, CLI2, CLI3]) {
     await root.query(`CREATE DATABASE \`${db}\` CHARACTER SET utf8mb4`)
     await root.query(`CREATE TABLE \`${db}\`.tb_institution_has_interface LIKE \`setes_setes\`.tb_institution_has_interface`)
@@ -69,8 +71,8 @@ beforeAll(async () => {
     [30, 'customers', 'T', 'Cadastros'], [31, 'institution-interfaces', 'T', 'Super'],
   ]
   for (const [id, k, kind, group] of ifaces) {
-    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, created_at, updated_at, deleted)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'N')`, [id, group, k, k, kind, now, now])
+    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'N')`, [id, group, k, k, kind, group === 'Super' ? 'S' : 'N', now, now])
   }
   for (const [k, v] of Object.entries({
     DB_HOST: host, DB_PORT: String(port), DB_USER: admin.user, DB_PASSWORD: admin.password, AUTH_DB_NAME: AUTH, AUTH_CENTRAL_DB: CENTRAL, NODE_ENV: 'test',
@@ -141,5 +143,19 @@ describe('licença ao vivo (procedures da D-AU26 em descartáveis)', () => {
     await expect(saveClientGrant(21, 30, true, SCOPE_SUPER)).rejects.toMatchObject({ statusCode: 404 })
     expect(await licenses(CLI2)).toEqual(before)
     expect(await saveClientGrant(9, 30, true, SCOPE_SUPER)).toEqual({ interfaceId: 30, linked: true, changed: true })
+  })
+
+  // auth-api:AUTH.E4.P1 (PM-33): o vendável sai da marca `vendor_only`, não do nome do grupo
+  it("a marca decide o vendável: a tela 'S' noutro grupo não se vende; a 'N' no grupo \"Super\" se vende", async () => {
+    const now = '2026-12-12 10:00:00'
+    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+      VALUES (32, 'Vendas', 'house-panel', 'house-panel', 'T', 'S', ?, ?, 'N'), (33, 'Super', 'client-tool', 'client-tool', 'T', 'N', ?, ?, 'N')`,
+      [now, now, now, now])
+    const ids = (await fetchGrants(9, SCOPE_SUPER)).map(i => i.id)
+    expect([ids.includes(32), ids.includes(33), ids.includes(31)]).toEqual([false, true, false])
+    const before = await licenses(CLI2)
+    await expect(saveClientGrant(9, 32, true, SCOPE_SUPER)).rejects.toMatchObject({ statusCode: 400, code: 'INTERFACE_NOT_SELLABLE' })
+    expect(await licenses(CLI2)).toEqual(before)
+    expect(await saveClientGrant(9, 33, true, SCOPE_SUPER)).toEqual({ interfaceId: 33, linked: true, changed: true })
   })
 })
