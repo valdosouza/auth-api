@@ -40,6 +40,8 @@ export interface InterfaceRow {
 
 export interface InterfaceInput {
   groupDefault?: string | null; i18nKey?: string | null; description: string; kind?: 'T' | 'R' | null; position?: string | null
+  /** A marca "tela só da Setes" (auth-api:AUTH.E4.P1, PM-33): 'S' da Setes, 'N' do cliente; ausente na alteração = fica a que está. */
+  vendorOnly?: 'S' | 'N'
 }
 
 export const INTERFACE_SEARCH_CRITERIA: readonly SearchCriterion[] = [

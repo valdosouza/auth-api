@@ -28,15 +28,18 @@ export async function deletePrivilege(conn: Queryable, id: number): Promise<void
 
 // ── tb_interface + tb_interface_has_privilege ────────────────────────────────────────────────────────────────────────────────────────
 
-/** id MAX(id)+1 com FOR UPDATE na transação de quem chama. */
+/**
+ * id MAX(id)+1 com FOR UPDATE na transação de quem chama. A marca `vendor_only` (auth-api:AUTH.E4.P1, PM-33) é NOT NULL sem DEFAULT no
+ * central: quem cria a tela a manda (sem ela, o banco recusa). Na alteração, ausente = fica a que está (COALESCE).
+ */
 export async function insertInterface(conn: Queryable, input: InterfaceInput): Promise<number> {
   const [rows] = await conn.query<any[]>(`SELECT COALESCE(MAX(id), 0) + 1 AS nextId FROM ${central()}.tb_interface FOR UPDATE`)
   const id = Number((rows as any[])[0].nextId)
   await conn.query(
     `INSERT INTO ${central()}.tb_interface
-       (id, group_default, i18n_key, description, kind, \`position\`, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-    [id, input.groupDefault ?? null, input.i18nKey ?? null, input.description, input.kind ?? 'T', input.position ?? null]
+       (id, group_default, i18n_key, description, kind, vendor_only, \`position\`, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+    [id, input.groupDefault ?? null, input.i18nKey ?? null, input.description, input.kind ?? 'T', input.vendorOnly ?? null, input.position ?? null]
   )
   return id
 }
@@ -44,9 +47,10 @@ export async function insertInterface(conn: Queryable, input: InterfaceInput): P
 export async function updateInterface(conn: Queryable, id: number, input: InterfaceInput): Promise<void> {
   await conn.query(
     `UPDATE ${central()}.tb_interface
-     SET group_default = ?, i18n_key = ?, description = ?, kind = ?, \`position\` = ?, updated_at = NOW()
+     SET group_default = ?, i18n_key = ?, description = ?, kind = ?, vendor_only = COALESCE(?, vendor_only), \`position\` = ?,
+         updated_at = NOW()
      WHERE id = ?`,
-    [input.groupDefault ?? null, input.i18nKey ?? null, input.description, input.kind ?? 'T', input.position ?? null, id]
+    [input.groupDefault ?? null, input.i18nKey ?? null, input.description, input.kind ?? 'T', input.vendorOnly ?? null, input.position ?? null, id]
   )
 }
 

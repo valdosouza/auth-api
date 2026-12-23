@@ -20,7 +20,8 @@ export const CENTRAL_READS: Readonly<Record<string, readonly string[]>> = Object
   tb_mailing:              ['id', 'email', 'deleted'],
   tb_institution_has_user: ['tb_institution_id', 'tb_user_id', 'kind', 'active', 'deleted', 'invited_at', 'accepted_at', 'invite_withdrawn_at'],
   // auth-api:AUTH.E2.P4 — o adaptador do motor de campos (mudança 5), a lista paginada (`page_size` e a zona) e o REGISTRO (mudança 6)
-  tb_interface:            ['id', 'group_default', 'i18n_key', 'description', 'kind', 'position', 'deleted'],
+  // auth-api:AUTH.E4.P1 (PM-33): a marca "tela só da Setes" (`vendor_only` 'S'/'N', script central 89) — o registro grava, a licença lê
+  tb_interface:            ['id', 'group_default', 'i18n_key', 'description', 'kind', 'vendor_only', 'position', 'deleted'],
   tb_interface_has_field:  ['tb_interface_id', 'field_name', 'table_name', 'kind', 'required', 'deleted'],
   tb_interface_has_config: ['tb_interface_id', 'name', 'description', 'kind', 'options', 'default_content', 'scope', 'deleted'],
   tb_interface_has_privilege: ['tb_interface_id', 'tb_privilege_id', 'active', 'deleted'],
@@ -46,8 +47,8 @@ export const CENTRAL_WRITES: Readonly<Record<string, CentralWrite>> = Object.fre
     update: ['description', 'deleted', 'updated_at'],
   },
   tb_interface: {
-    insert: ['id', 'group_default', 'i18n_key', 'description', 'kind', 'position', 'created_at', 'updated_at'],
-    update: ['group_default', 'i18n_key', 'description', 'kind', 'position', 'deleted', 'updated_at'],
+    insert: ['id', 'group_default', 'i18n_key', 'description', 'kind', 'vendor_only', 'position', 'created_at', 'updated_at'],
+    update: ['group_default', 'i18n_key', 'description', 'kind', 'vendor_only', 'position', 'deleted', 'updated_at'],
   },
   tb_interface_has_privilege: {
     insert: ['tb_interface_id', 'tb_privilege_id', 'active', 'created_at', 'updated_at', 'deleted'],

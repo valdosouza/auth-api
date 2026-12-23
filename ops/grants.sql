@@ -79,9 +79,11 @@ GRANT SELECT (`id`, `email`, `deleted`) ON `setes_central`.`tb_mailing` TO 'auth
 --     lista e a zona do estabelecimento). Por TABELA e COLUNA, com INSERT e UPDATE separados — a lista sai de `src/login/central-readiness.ts`
 --     (CENTRAL_READS/CENTRAL_WRITES), cerca `src/__tests__/central-grant-fence.test.ts`. Nunca DELETE (soft delete); o setes-api PERDE a
 --     escrita destas tabelas na janela (gatilhos de lista positiva — `ops/access-freeze-central.sql`).
-GRANT SELECT (`id`, `group_default`, `i18n_key`, `description`, `kind`, `position`, `deleted`),
-      INSERT (`id`, `group_default`, `i18n_key`, `description`, `kind`, `position`, `created_at`, `updated_at`),
-      UPDATE (`group_default`, `i18n_key`, `description`, `kind`, `position`, `deleted`, `updated_at`)
+-- auth-api:AUTH.E4.P1 (PM-33): `vendor_only` (a marca "tela só da Setes", NOT NULL sem DEFAULT) nasce pelo script central 89 do
+-- setes-api:MENU.E3.P6 — o GRANT de coluna exige a coluna: esta linha só aplica DEPOIS do 89 (no dev, na janela, com o "vai").
+GRANT SELECT (`id`, `group_default`, `i18n_key`, `description`, `kind`, `vendor_only`, `position`, `deleted`),
+      INSERT (`id`, `group_default`, `i18n_key`, `description`, `kind`, `vendor_only`, `position`, `created_at`, `updated_at`),
+      UPDATE (`group_default`, `i18n_key`, `description`, `kind`, `vendor_only`, `position`, `deleted`, `updated_at`)
    ON `setes_central`.`tb_interface` TO 'auth_api'@'%';
 GRANT SELECT (`id`, `description`, `deleted`),
       INSERT (`id`, `description`, `created_at`, `updated_at`),
