@@ -91,7 +91,7 @@ const EMPTY_DECLARATION = { consumed: [], reserved: [], appRouteKeys: [] }
 
 describe('declaração vazia: 503 antes de qualquer leitura ou escrita', () => {
   it.each([
-    ['createInterface', () => createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])],
+    ['createInterface', () => createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])],
     ['editInterface', () => editInterface(21, { description: 'x', i18nKey: 'settlements' }, [1, 2, 3, 6, 8])],
     ['removeInterface', () => removeInterface(70)],
     ['createPrivilege', () => createPrivilege('APROVAR')],
@@ -113,21 +113,21 @@ describe('declaração vazia: 503 antes de qualquer leitura ou escrita', () => {
 
 describe('interfaces', () => {
   it('criar: a interface e os pares na MESMA transação (uma withAccessWrite, a mesma conexão)', async () => {
-    await expect(createInterface({ description: 'Vale-presente', i18nKey: 'gift-cards', kind: 'T' }, [6, 1])).resolves.toEqual({ id: 90 })
+    await expect(createInterface({ vendorOnly: 'N', description: 'Vale-presente', i18nKey: 'gift-cards', kind: 'T' }, [6, 1])).resolves.toEqual({ id: 90 })
     expect(withAccessWrite).toHaveBeenCalledTimes(1)
     expect(m(repo.insertInterface).mock.calls[0][0]).toBe(conn)
     expect(repo.syncInterfacePrivileges).toHaveBeenCalledWith(conn, 90, [6, 1])
   })
 
   it('criar tela sem VISUALIZAR → 409 e nada escrito', async () => {
-    await expect(createInterface({ description: 'x', i18nKey: 'gift-cards', kind: 'T' }, [1]))
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards', kind: 'T' }, [1]))
       .rejects.toMatchObject({ statusCode: 409, code: 'CATALOG_PAIR_IN_USE' })
     expect(repo.insertInterface).not.toHaveBeenCalled()
   })
 
   it('a falha no meio do sincronismo dos pares sobe (a transação de quem chama desfaz o tb_interface)', async () => {
     m(repo.syncInterfacePrivileges).mockRejectedValueOnce(new Error('falha no meio'))
-    await expect(createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toThrow('falha no meio')
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toThrow('falha no meio')
     expect(repo.insertInterface).toHaveBeenCalled()
   })
 
@@ -150,22 +150,22 @@ describe('interfaces', () => {
   })
 
   it('chave repetida de outra VIVA → 409 INTERFACE_KEY_IN_USE; de uma EXCLUÍDA → 409 INTERFACE_KEY_RETIRED', async () => {
-    await expect(createInterface({ description: 'x', i18nKey: 'Legacy-Report' as string }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_IN_USE' })
-    await expect(createInterface({ description: 'x', i18nKey: 'old-screen' }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_RETIRED' })
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'Legacy-Report' as string }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_IN_USE' })
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'old-screen' }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_RETIRED' })
     expect(repo.insertInterface).not.toHaveBeenCalled()
   })
 
   it('a CORRIDA: 1062 do UNIQUE da chave → 409; 1213 → refaz a transação inteira', async () => {
     m(repo.insertInterface).mockRejectedValueOnce(Object.assign(new Error("Duplicate entry 'x' for key 'uq_interface_i18n_key_live'"), { errno: 1062 }))
-    await expect(createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ statusCode: 409, code: 'INTERFACE_KEY_IN_USE' })
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ statusCode: 409, code: 'INTERFACE_KEY_IN_USE' })
     m(repo.insertInterface).mockRejectedValueOnce(Object.assign(new Error('Deadlock'), { errno: 1213 }))
-    await expect(createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])).resolves.toEqual({ id: 90 })
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])).resolves.toEqual({ id: 90 })
     expect(withAccessWrite).toHaveBeenCalledTimes(3)
   })
 
   it('sem o fato da janela: o 409 de withAccessWrite sobe e nada é escrito', async () => {
     m(withAccessWrite).mockRejectedValue(cutoverPendingError())
-    await expect(createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ statusCode: 409, code: 'ACCESS_WRITE_CUTOVER_PENDING' })
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ statusCode: 409, code: 'ACCESS_WRITE_CUTOVER_PENDING' })
     expect(repo.insertInterface).not.toHaveBeenCalled()
   })
 
@@ -217,7 +217,7 @@ describe('as rotas: o motor de campos antes da escrita; o envelope da casa', () 
 
   it('campo apertado pelo cliente vazio → 400 REQUIRED_FIELDS e nada escrito', async () => {
     m(assertClientRequired).mockRejectedValueOnce(new HttpError(400, 'Campos obrigatórios não preenchidos', [{ field: 'groupDefault', message: 'x' }], 'REQUIRED_FIELDS'))
-    const r = await request(app).post('/v1/interfaces').send({ description: 'x', i18nKey: 'gift-cards', privilegeIds: [6] })
+    const r = await request(app).post('/v1/interfaces').send({ description: 'x', i18nKey: 'gift-cards', vendorOnly: 'N', privilegeIds: [6] })
     expect([r.status, r.body.code, r.body.fields]).toEqual([400, 'REQUIRED_FIELDS', [{ field: 'groupDefault', message: 'x' }]])
     expect(withAccessWrite).not.toHaveBeenCalled()
     expect(assertClientRequired).toHaveBeenCalledWith(SUPER, 'interfaces', expect.objectContaining({ i18nKey: 'gift-cards' }))
@@ -238,7 +238,7 @@ describe('as rotas: o motor de campos antes da escrita; o envelope da casa', () 
   })
 
   it('DTO: chave fora da forma da rota → 400 VALIDATION_FAILED', async () => {
-    const r = await request(app).post('/v1/interfaces').send({ description: 'x', i18nKey: 'Gift_Cards' })
+    const r = await request(app).post('/v1/interfaces').send({ description: 'x', i18nKey: 'Gift_Cards', vendorOnly: 'N' })
     expect([r.status, r.body.code]).toEqual([400, 'VALIDATION_FAILED'])
     expect(assertClientRequired).not.toHaveBeenCalled()
   })

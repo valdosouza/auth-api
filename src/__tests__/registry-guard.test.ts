@@ -20,10 +20,11 @@ const pairs = (k: string | null, rules: InterfaceRules) => requiredPairsOf(k, ru
 const PRIVILEGE_FATURAR = PRIVILEGE_ID.FATURAR
 
 describe('o que o registro não pode perder (porto da peça pura)', () => {
-  it('tela = kind T (qualquer grupo); tela do menu do CLIENTE = T fora do grupo Super', () => {
+  // auth-api:AUTH.E4.P1 (PM-33): o menu do cliente sai da MARCA `vendor_only`, não mais do nome do grupo "Super"
+  it('tela = kind T (qualquer grupo); tela do menu do CLIENTE = T com a marca N', () => {
     expect([isScreen('T'), isScreen(null), isScreen('t'), isScreen('R')]).toEqual([true, true, true, false])
-    expect([isMenuScreen('T', 'Financeiro'), isMenuScreen(null, null), isMenuScreen('t', 'Cadastros')]).toEqual([true, true, true])
-    expect([isMenuScreen('R', 'Cadastros'), isMenuScreen('T', 'Super'), isMenuScreen('T', 'super ')]).toEqual([false, false, false])
+    expect([isMenuScreen('T', 'N'), isMenuScreen(null, null), isMenuScreen('t', 'n')]).toEqual([true, true, true])
+    expect([isMenuScreen('R', 'N'), isMenuScreen('T', 'S'), isMenuScreen('T', 's')]).toEqual([false, false, false])
   })
 
   it('pares exigidos = os operados (sem os ausentes) + VISUALIZAR se tela + CONFIGURAR só das chaves da regra + reservados', () => {
@@ -85,14 +86,16 @@ describe('o que o registro não pode perder (porto da peça pura)', () => {
     expect(interfaceCatalogViolations({ ...UNUSED, i18nKey: null }, { ...UNUSED, i18nKey: 'legacy-report' }, D)).toEqual([])
   })
 
-  it('tela do menu do cliente que o código usa não vira recurso (R) nem vai ao grupo Super', () => {
+  it('tela do menu do cliente que o código usa não vira recurso (R) nem tela da Setes; o grupo padrão é só rótulo (AUTH.E4.P1)', () => {
     expect(interfaceCatalogViolations(SETTLEMENTS, { ...SETTLEMENTS, kind: 'R' }, D).map(x => `${x.code}:${x.field}`))
       .toEqual(['INTERFACE_KEY_IN_USE:kind'])
-    expect(interfaceCatalogViolations(SETTLEMENTS, { ...SETTLEMENTS, groupDefault: 'Súper ' }, D).map(x => `${x.code}:${x.field}`))
-      .toEqual(['INTERFACE_KEY_IN_USE:groupDefault'])
-    const customers: InterfaceCatalogState = { i18nKey: 'customers', kind: 'T', groupDefault: 'Cadastros', privilegeIds: [1, 2, 3, 6] }
-    expect(interfaceCatalogViolations(customers, { ...customers, groupDefault: 'Super' }, D).map(x => x.code)).toEqual(['INTERFACE_KEY_IN_USE'])
-    expect(interfaceCatalogViolations(UNUSED, { ...UNUSED, groupDefault: 'Super' }, D)).toEqual([])
+    expect(interfaceCatalogViolations(SETTLEMENTS, { ...SETTLEMENTS, vendorOnly: 's' }, D).map(x => `${x.code}:${x.field}`))
+      .toEqual(['INTERFACE_KEY_IN_USE:vendorOnly'])
+    expect(interfaceCatalogViolations(SETTLEMENTS, { ...SETTLEMENTS, groupDefault: 'Súper ' }, D)).toEqual([])
+    const customers: InterfaceCatalogState = { i18nKey: 'customers', kind: 'T', groupDefault: 'Cadastros', vendorOnly: 'N', privilegeIds: [1, 2, 3, 6] }
+    expect(interfaceCatalogViolations(customers, { ...customers, vendorOnly: 'S' }, D).map(x => x.code)).toEqual(['INTERFACE_KEY_IN_USE'])
+    expect(interfaceCatalogViolations(customers, { ...customers, groupDefault: 'Super' }, D)).toEqual([])
+    expect(interfaceCatalogViolations(UNUSED, { ...UNUSED, vendorOnly: 'S' }, D)).toEqual([])
   })
 
   it('a forma da chave (D-PV42) é a do núcleo, literal', () => {

@@ -74,7 +74,7 @@ afterAll(async () => {
 describe('registro ao vivo no central falso', () => {
   it('sem o fato da janela: 409 ACCESS_WRITE_CUTOVER_PENDING e nada escrito', async () => {
     await expect(createPrivilege('APROVAR')).rejects.toMatchObject({ statusCode: 409, code: 'ACCESS_WRITE_CUTOVER_PENDING' })
-    await expect(createInterface({ description: 'Vale', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ code: 'ACCESS_WRITE_CUTOVER_PENDING' })
+    await expect(createInterface({ vendorOnly: 'N', description: 'Vale', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ code: 'ACCESS_WRITE_CUTOVER_PENDING' })
     expect(await rows(`SELECT id FROM ${C('tb_privilege')} WHERE id > 12`)).toEqual([])
     expect(await rows(`SELECT id FROM ${C('tb_interface')} WHERE i18n_key = 'gift-cards'`)).toEqual([])
     // o ATO (a conta administrativa) grava o fato — uma vez
@@ -100,7 +100,7 @@ describe('registro ao vivo no central falso', () => {
   })
 
   it('interfaces: cria com os pares, edita, a guarda recusa sem gravar, exclui a sem uso', async () => {
-    const { id } = await createInterface({ description: 'Vale-presente', i18nKey: 'gift-cards', kind: 'T', groupDefault: 'Cadastros' }, [6, 1])
+    const { id } = await createInterface({ vendorOnly: 'N', description: 'Vale-presente', i18nKey: 'gift-cards', kind: 'T', groupDefault: 'Cadastros' }, [6, 1])
     expect((await fetchInterface(id)).privilegeIds).toEqual([1, 6])
     await editInterface(id, { description: 'Vales', i18nKey: 'gift-cards', kind: 'T', groupDefault: 'Cadastros' }, [6])
     expect(await fetchInterface(id)).toMatchObject({ description: 'Vales', privilegeIds: [6] })
@@ -110,7 +110,7 @@ describe('registro ao vivo no central falso', () => {
     expect(await rows(`SELECT * FROM ${C('tb_interface_has_privilege')} WHERE tb_interface_id = 21 ORDER BY tb_privilege_id`)).toEqual(before)
     await removeInterface(id)
     expect(await rows(`SELECT deleted FROM ${C('tb_interface')} WHERE id = ?`, [id])).toEqual([{ deleted: 'S' }])
-    await expect(createInterface({ description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_RETIRED' })
+    await expect(createInterface({ vendorOnly: 'N', description: 'x', i18nKey: 'gift-cards' }, [6])).rejects.toMatchObject({ code: 'INTERFACE_KEY_RETIRED' })
   })
 
   it('D-AU29: a interface com config perde o CONFIGURAR sem recusa', async () => {
@@ -129,7 +129,7 @@ describe('registro ao vivo no central falso', () => {
       throw new Error('queda no meio do sincronismo')
     })
     try {
-      await expect(createInterface({ description: 'Meio', i18nKey: 'half-way', kind: 'T', groupDefault: 'Cadastros' }, [6]))
+      await expect(createInterface({ vendorOnly: 'N', description: 'Meio', i18nKey: 'half-way', kind: 'T', groupDefault: 'Cadastros' }, [6]))
         .rejects.toThrow('queda no meio do sincronismo')
     } finally { spy.mockRestore() }
     expect(await rows(`SELECT id FROM ${C('tb_interface')} WHERE i18n_key = 'half-way'`)).toEqual([])

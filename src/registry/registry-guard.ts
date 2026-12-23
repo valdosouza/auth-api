@@ -129,11 +129,13 @@ export const absentMarkHolds = (c: ConsumedPrivilege): boolean => !!c.absentBy &
 export const isScreen = (kind: string | null | undefined): boolean => canonicalKey(kind ?? 'T') === 't'
 
 /**
- * Tela do menu do CLIENTE: kind 'T' fora do grupo Super — o MESMO predicado do `core.repository` (`ONLY_SCREEN_KIND` +
- * `NOT_SUPER_GROUP`). Usado pela guarda: tela do cliente que o código usa não vira recurso nem vai ao grupo Super.
+ * Tela do menu do CLIENTE: kind 'T' e a marca `vendor_only` = 'N' — o MESMO predicado do setes-api (`isMenuScreen` de
+ * `src/shared/auth/privilege-catalog.ts`, setes-api:MENU.E3.P6). auth-api:AUTH.E4.P1 (PM-33, SETES-APP#40): pela MARCA da tela no
+ * catálogo central, e não mais pelo nome do grupo padrão (que é só rótulo). Usado pela guarda: tela do cliente que o código usa não vira
+ * recurso nem tela da Setes.
  */
-export const isMenuScreen = (kind: string | null | undefined, groupDefault: string | null | undefined): boolean =>
-  isScreen(kind) && canonicalKey(groupDefault ?? '') !== 'super'
+export const isMenuScreen = (kind: string | null | undefined, vendorOnly: string | null | undefined): boolean =>
+  isScreen(kind) && canonicalKey(vendorOnly ?? 'N') !== 's'
 
 /**
  * O nome do privilégio consumido é EXATO (A-PV26, gate adversarial da costura A1): quem DECIDE é a `vw_user_access` + a biblioteca
@@ -274,6 +276,8 @@ export interface InterfaceCatalogState {
   i18nKey: string | null | undefined
   kind: string | null | undefined
   groupDefault: string | null | undefined
+  /** A marca "tela só da Setes" (`vendor_only`, auth-api:AUTH.E4.P1): 'S' da Setes, 'N' do cliente. */
+  vendorOnly?: string | null | undefined
   privilegeIds: readonly number[]
   /** Tem config ou campo no catálogo (o service lê do banco; ausente = não). */
   configurable?: boolean
@@ -283,7 +287,7 @@ export interface InterfaceCatalogState {
  * A mudança numa interface (`before` null = criação; `after` null = exclusão) recria o C1 ou quebra uma chave usada? Recusa:
  * (1) trocar a chave de uma interface que JÁ TEM chave — sempre (D-PV42 (2): identificador técnico, não se renomeia; dar a 1ª chave a
  * uma interface sem chave é o nascimento dela, não renomear); (2) excluir a interface cuja chave o código usa (D-PV42 (1)); (3) tela
- * do menu do cliente que o código usa virar recurso (R) ou ir ao grupo Super; (4) o estado novo sem um par exigido. A chave REPETIDA
+ * do menu do cliente que o código usa virar recurso (R) ou tela da Setes (a marca `vendorOnly` 'S' — auth-api:AUTH.E4.P1); (4) o estado novo sem um par exigido. A chave REPETIDA
  * em outra interface viva é conferida pelo service (precisa do banco).
  */
 export function interfaceCatalogViolations(
@@ -306,11 +310,12 @@ export function interfaceCatalogViolations(
     if (!after && uses.length) {
       out.push({ code: 'INTERFACE_KEY_IN_USE', field: 'id', message: `A interface "${beforeKey}" é usada pelo código — não pode ser excluída${usedBy}` })
     }
-    // tela do menu que o código usa não vira recurso (R) nem vai ao grupo Super: ficaria inalcançável para todos os clientes
-    if (uses.length && after && isMenuScreen(before.kind, before.groupDefault) && !isMenuScreen(after.kind, after.groupDefault)) {
+    // tela do menu que o código usa não vira recurso (R) nem tela da Setes: ficaria inalcançável para todos os clientes. O grupo padrão
+    // é só rótulo (auth-api:AUTH.E4.P1, SETES-APP#40): trocá-lo não muda quem vê a tela
+    if (uses.length && after && isMenuScreen(before.kind, before.vendorOnly) && !isMenuScreen(after.kind, after.vendorOnly)) {
       out.push({
-        code: 'INTERFACE_KEY_IN_USE', field: isScreen(after.kind) ? 'groupDefault' : 'kind',
-        message: `A interface "${beforeKey}" é tela do menu e o código a usa — não pode virar recurso (R) nem ir ao grupo Super${usedBy}`,
+        code: 'INTERFACE_KEY_IN_USE', field: isScreen(after.kind) ? 'vendorOnly' : 'kind',
+        message: `A interface "${beforeKey}" é tela do menu e o código a usa — não pode virar recurso (R) nem tela da Setes${usedBy}`,
       })
     }
   }

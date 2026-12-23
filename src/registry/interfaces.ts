@@ -29,13 +29,21 @@ export const interfaceDto = z.object({
   i18nKey:      z.string().max(100).regex(INTERFACE_KEY_PATTERN, 'Chave técnica em inglês: começa por letra; minúsculas, dígitos e hífen (ex.: bank-slips)').nullable().optional(),
   description:  z.string().min(1).max(100),
   kind:         z.enum(['T', 'R']).nullable().optional(),
+  // a marca "tela só da Setes" (auth-api:AUTH.E4.P1, PM-33): na ALTERAÇÃO é opcional (ausente = fica a que está)
+  vendorOnly:   z.enum(['S', 'N']).optional(),
   position:     z.string().max(10).nullable().optional(),
   privilegeIds: z.array(z.number().int().positive()).optional(),
 })
 
+/**
+ * A CRIAÇÃO pede a marca (auth-api:AUTH.E4.P1, PM-33): a coluna `setes_central.tb_interface.vendor_only` é NOT NULL sem DEFAULT (script
+ * central 89 do setes-api:MENU.E3.P6) — quem cria a tela diz de quem ela é. Sem ela, o 400 do `parseBody`, antes do motor de campos.
+ */
+export const interfaceCreateDto = interfaceDto.extend({ vendorOnly: z.enum(['S', 'N']) })
+
 export interface InterfaceRow {
   id: number; groupDefault: string | null; i18nKey: string | null; description: string | null; kind: string | null
-  position: string | null; privilegeIds: number[]
+  vendorOnly: string | null; position: string | null; privilegeIds: number[]
 }
 
 export interface InterfaceInput {
@@ -79,7 +87,7 @@ export async function listInterfaces(query: ListQuery, q: Queryable = pool): Pro
        AND (? IS NULL OR i.description LIKE ? OR i.i18n_key LIKE ? OR i.group_default LIKE ?)${query.criteria.sql}`
   const params = [like, like, like, like, ...query.criteria.params]
   const [rows] = await q.query<any[]>(
-    `SELECT i.id, i.group_default AS groupDefault, i.i18n_key AS i18nKey, i.description, i.kind, i.\`position\`
+    `SELECT i.id, i.group_default AS groupDefault, i.i18n_key AS i18nKey, i.description, i.kind, i.vendor_only AS vendorOnly, i.\`position\`
      ${where}
      ORDER BY i.description, i.id
      LIMIT ? OFFSET ?`,
@@ -95,7 +103,7 @@ export async function listInterfaces(query: ListQuery, q: Queryable = pool): Pro
 
 export async function getInterface(id: number, q: Queryable = pool): Promise<InterfaceRow | null> {
   const [rows] = await q.query<any[]>(
-    `SELECT i.id, i.group_default AS groupDefault, i.i18n_key AS i18nKey, i.description, i.kind, i.\`position\`
+    `SELECT i.id, i.group_default AS groupDefault, i.i18n_key AS i18nKey, i.description, i.kind, i.vendor_only AS vendorOnly, i.\`position\`
      FROM ${central()}.tb_interface i
      WHERE i.id = ? AND i.deleted = 'N'`,
     [id]
@@ -135,7 +143,8 @@ export async function fetchInterface(id: number, q: Queryable = pool): Promise<I
   return row
 }
 
-export async function createInterface(input: InterfaceInput, privilegeIds: number[]): Promise<{ id: number }> {
+/** Criar: a marca é obrigatória também no TIPO (auth-api:AUTH.E4.P1) — nenhum caminho chega ao INSERT sem ela. */
+export async function createInterface(input: InterfaceInput & { vendorOnly: 'S' | 'N' }, privilegeIds: number[]): Promise<{ id: number }> {
   const decl = registryDeclaration()
   const id = await retryOnDeadlock(() => withAccessWrite(async conn => {
     await assertCatalogKept(conn, null, input, privilegeIds, null, decl)
@@ -184,6 +193,8 @@ async function assertCatalogKept(
   const keyChanged = !before || (before.i18nKey ?? '') !== (input.i18nKey ?? '')
   const violations: CatalogViolation[] = interfaceCatalogViolations(beforeState, {
     i18nKey: input.i18nKey, kind: input.kind, groupDefault: input.groupDefault, privilegeIds,
+    // a marca nova; ausente na alteração = a de antes (o UPDATE não a muda)
+    vendorOnly: input.vendorOnly ?? before?.vendorOnly ?? null,
     configurable: beforeState?.configurable ?? false,
   }, decl)
   if (input.i18nKey && keyChanged) {
@@ -228,7 +239,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 })
 
 router.post('/', async (req: Request, res: Response) => {
-  const body = parseBody(interfaceDto, req, res)
+  const body = parseBody(interfaceCreateDto, req, res)
   if (body === null) return
   try {
     await assertClientRequired(req.institution!, 'interfaces', body)
