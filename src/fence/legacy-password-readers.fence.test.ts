@@ -59,13 +59,92 @@ export function withoutComments(text: string): string {
     .replace(/(^|\s)\/\/.*$/gm, '$1')
 }
 
-const SEARCH_REGEX = new RegExp('\\/' + BT + '[^' + BT + '\\n]*' + BT + '\\/[dgimsuy]*', 'g')
-const LITERAL = new RegExp(BT + '(?:\\\\[\\s\\S]|[^' + BT + '\\\\])*' + BT + "|'(?:\\\\.|[^'\\\\\\n])*'|\"(?:\\\\.|[^\"\\\\\\n])*\"", 'g')
+// auth-api:AUTH.E3.P2.T2 (PM-34): um leitor que ANDA o código, no lugar do regex que emparelhava crases. O regex se perdia no template com
+// outro template dentro de `${…}` e no regex com crase (`nfse-api scripts/prove-grant-auth-view.ts:61`, `:62`, `:65`, `:78`) e trocava
+// literal por código. O leitor conhece os comentários, as aspas, o template (crase escapada, `${…}` por chaves, com template, aspas e
+// regex dentro) e o regex literal (pela palavra ou pontuação de antes; dentro dele, a barra escapada e a classe `[…]` não o fecham).
+const WORD = /[A-Za-z0-9_$]/
+const BEFORE_REGEX = new Set(['(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^',
+  'return', 'typeof', 'case', 'in', 'of', 'void', 'delete', 'throw', 'await', 'yield', 'instanceof', 'new', 'else', 'do'])
 
-/** Os literais do código (crase, aspas simples e duplas), sem o regex que procura SQL no fonte, com os espaços normalizados. */
+/** O texto entre aspas a partir de `i` (a aspa): [conteúdo, índice depois da aspa que fecha]; aspa sem par na linha = não é literal. */
+function quotedAt(code: string, i: number): [string | null, number] {
+  const q = code[i]
+  for (let j = i + 1; j < code.length; j++) {
+    if (code[j] === '\\') { j++; continue }
+    if (code[j] === '\n') return [null, j]
+    if (code[j] === q) return [code.slice(i + 1, j), j + 1]
+  }
+  return [null, code.length]
+}
+
+/** O regex literal a partir de `i` (a barra): o índice depois das flags; sem a barra que fecha na linha, `i + 1` (era divisão). */
+function regexEnd(code: string, i: number): number {
+  let inClass = false
+  for (let j = i + 1; j < code.length; j++) {
+    const c = code[j]
+    if (c === '\\') { j++; continue }
+    if (c === '\n') return i + 1
+    if (inClass) { if (c === ']') inClass = false; continue }
+    if (c === '[') { inClass = true; continue }
+    if (c === '/') { let k = j + 1; while (k < code.length && /[a-z]/i.test(code[k])) k++; return k }
+  }
+  return i + 1
+}
+
+/** O template a partir de `i` (a crase): guarda o texto inteiro (com o dos `${…}`, como antes) e, depois dele, os literais de dentro. */
+function templateAt(code: string, i: number, out: string[]): number {
+  const slot = out.length
+  out.push('')
+  let j = i + 1
+  while (j < code.length && code[j] !== BT) {
+    if (code[j] === '\\') { j += 2; continue }
+    if (code[j] === '$' && code[j + 1] === '{') { j = walkCode(code, j + 2, out, true); continue }
+    j++
+  }
+  out[slot] = code.slice(i + 1, Math.min(j, code.length))
+  return j + 1
+}
+
+/** Anda o código a partir de `i`, juntando os literais em `out`; dentro de `${…}` (`inExpr`), para depois do `}` que o fecha. */
+function walkCode(code: string, i: number, out: string[], inExpr: boolean): number {
+  let prev = ''
+  let depth = 0
+  while (i < code.length) {
+    const c = code[i]
+    if (c === '/' && code[i + 1] === '/') { while (i < code.length && code[i] !== '\n') i++; continue }
+    if (c === '/' && code[i + 1] === '*') { const e = code.indexOf('*/', i + 2); i = e < 0 ? code.length : e + 2; continue }
+    if (c === "'" || c === '"') {
+      const [text, next] = quotedAt(code, i)
+      if (text !== null) out.push(text)
+      i = next; prev = 'x'; continue
+    }
+    if (c === BT) { i = templateAt(code, i, out); prev = 'x'; continue }
+    if (c === '/') {
+      if (prev === '' || BEFORE_REGEX.has(prev)) { const e = regexEnd(code, i); if (e > i + 1) { i = e; prev = 'x'; continue } }
+      i++; prev = '/'; continue
+    }
+    if (inExpr && c === '{') { depth++; i++; prev = '{'; continue }
+    if (inExpr && c === '}') { if (depth === 0) return i + 1; depth--; i++; prev = '}'; continue }
+    if (/\s/.test(c)) { i++; continue }
+    if (WORD.test(c)) {
+      let j = i
+      while (j < code.length && WORD.test(code[j])) j++
+      const w = code.slice(i, j)
+      prev = BEFORE_REGEX.has(w) ? w : 'x'
+      i = j; continue
+    }
+    prev = c === ')' || c === ']' ? 'x' : c
+    i++
+  }
+  return i
+}
+
+/** Os literais do código (crase, aspas simples e duplas), sem comentário nem regex, com os espaços normalizados. */
 export function literalsOf(code: string): string[] {
-  return [...withoutComments(code).replace(SEARCH_REGEX, '').matchAll(LITERAL)]
-    .map(m => m[0].slice(1, -1).replace(/\s+/g, ' ').trim())
+  const out: string[] = []
+  walkCode(code, 0, out, false)
+  return out.map(s => s.replace(/\s+/g, ' ').trim())
 }
 
 /** Os comandos de um `.sql`: sem `--` nem `/* *\/`, partido por `;`, com os espaços normalizados. */
@@ -305,6 +384,67 @@ describe('AUTH.E3.P1.T4 — cerca: ninguém lê nem grava a cópia antiga da sen
       expect(offenders(scanTgz('falsa', 'vendor/fiscal-api-0.0.0.tgz', tgz)).map(s => s.file + ' ' + s.problems.join('')))
         .toEqual(['vendor/fiscal-api-0.0.0.tgz!dist/x.js (G)(L)'])
     })
+  })
+})
+
+// auth-api:AUTH.E3.P2.T2 (PM-34): o leitor de literais anda o código — comentário, aspas, template com `${…}` aninhado e crase escapada,
+// regex com crase — e não troca literal por código. Os códigos plantados são montados com `BT` (sem crase no fonte, cerca D-EA7).
+// Cópia congelada das linhas 58 a 78 de `nfse-api scripts/prove-grant-auth-view.ts` @ 8835367: o template aninhado (:65) e os regex com
+// crase (:61, :62, :78) que o leitor antigo emparelhava errado; a linha 72 é a única leitura que a regra (L) acusa.
+const FROZEN_PROBE = [
+  '    try {',
+  '      const [v] = await q(\'SHOW CREATE VIEW setes_central.vw_user_link\')',
+  '      const text = String(v?.[\'Create View\'] ?? \'\')',
+  '      const alias = /' + BT + 'auth_api' + BT + '\\s*\\.\\s*' + BT + 'tb_user_credential' + BT + '\\s+(?:AS\\s+)?' + BT + '([^' + BT + ']+)' + BT + '/i.exec(text)?.[1]',
+  '      const sources = [...text.matchAll(/' + BT + '([^' + BT + ']+)' + BT + '\\s*\\.\\s*' + BT + 'password_set_at' + BT + '/g)].map(m => m[1])',
+  '      const ok = !!alias && sources.length > 0 && sources.every(a => a === alias)',
+  '      out.push({ item: \'(2) o password_set_at da view vem da credencial no auth_api\', ok,',
+  '        detail: alias ? ' + BT + 'credencial = \\' + BT + '${alias}\\' + BT + '; password_set_at lido de: ${sources.map(a => ' + BT + '\\' + BT + '${a}\\' + BT + '' + BT + ').join(\', \') || \'nada\'}' + BT + ' : \'o texto não junta auth_api.tb_user_credential\' })',
+  '    } catch (err) {',
+  '      out.push({ item: \'(2) a view lê a credencial no auth_api\', ok: false, detail: errno(err) })',
+  '    }',
+  '',
+  '    const d3 = await denied(q, \'SELECT 1 FROM auth_api.tb_user_credential LIMIT 1\', [1142, 1044])',
+  '    out.push({ item: \'(3) auth_api.tb_user_credential negada\', ...d3 })',
+  '    const d4 = await denied(q, \'SELECT password FROM setes_central.tb_user LIMIT 1\', [1142])   // 1143 = GRANT de coluna: já é desvio',
+  '    out.push({ item: \'(4) setes_central.tb_user negada\', ...d4 })',
+  '    const d5 = await denied(q, \'SELECT 1 FROM setes_central.tb_user_password_reset LIMIT 1\', [1142, 1146])',
+  '    out.push({ item: \'(5) setes_central.tb_user_password_reset negada ou ausente\', ...d5 })',
+  '',
+  '    const grants = (await q(\'SHOW GRANTS FOR CURRENT_USER()\')).map(r => String(Object.values(r)[0]))',
+  '    const onAuth = grants.filter(g => /\\bauth(?:\\\\?_|' + BT + '\\s*\\.\\s*' + BT + '?_?)api\\b/i.test(g))',
+].join('\n')
+
+describe('AUTH.E3.P2.T2 — o leitor de literais não se perde na crase fora do texto', () => {
+  const SQL = 'SELECT ' + 'password FROM ' + C + U
+  const flagged = (code: string) => literalsOf(code).filter(l => legacyProblems(l).length)
+
+  it('(a) o SQL dentro de um template aninhado em ${…} é lido e acusado', () => {
+    const code = 'const x = ' + BT + 'a ${c ? ' + BT + SQL + BT + ' : ""} b' + BT + '\nconst y = 1'
+    expect(literalsOf(code)).toContain(SQL)
+    expect(legacyProblems(SQL)).toEqual(['(L)'])
+  })
+
+  it('(b) o regex com crase não abre template: o SQL do template seguinte é lido', () => {
+    const code = 'const ok = /x' + BT + 'y/i.test(s)\nconst q = ' + BT + SQL + BT
+    expect(literalsOf(code)).toEqual([SQL])
+  })
+
+  it('(c) depois de um template aninhado com crase escapada, a gravação de outro template é acusada', () => {
+    const esc = '\\' + BT
+    const code = 'const d = ' + BT + 'c = ' + esc + '${a}' + esc + '; ${xs.map(a => ' + BT + esc + '${a}' + esc + BT + ').join(", ")}' + BT
+      + '\nconst w = ' + BT + 'UPDATE ' + C + U + ' SET ${cond ? ' + "'pass" + "word = NULL'" + " : 'active = 1'}" + BT
+    expect(flagged(code).flatMap(legacyProblems)).toEqual(expect.arrayContaining(['(G)']))
+  })
+
+  it('(d) divisão não é regex, e crase em comentário não abre template', () => {
+    expect(literalsOf("const n = total / 2 / 3; const q = 'x'")).toEqual(['x'])
+    expect(literalsOf('// uma ' + BT + ' solta\nconst q = ' + "'ok'" + '\n/* outra ' + BT + ' */ const r = "fim"')).toEqual(['ok', 'fim'])
+  })
+
+  it('(e) a cópia congelada da sonda da nfse-api: o único comando acusado é o da linha 72', () => {
+    const sites: Site[] = literalsOf(FROZEN_PROBE).map(sql => ({ repo: 'nfse-api', file: 'scripts/prove-grant-auth-view.ts', sql, problems: legacyProblems(sql) }))
+    expect(offenders(sites).map(s => s.sql)).toEqual([SQL + ' LIMIT 1'])
   })
 })
 
