@@ -7,6 +7,7 @@
 // Rodar: `npm run test:fence`. Irmã fora do lugar: aponte SETES_API_DIR, NFSE_API_DIR, NFE_API_DIR ou SETES_APP_DIR — sem ela, reprova.
 // A regra: D:\Vault\projetos\auth-api\SUBJECT\OPERACAO\skills\interface-e-privilegios.md (D-AU37).
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { installedCoreProblems } from '../test-setup/registry-fence'
 import {
@@ -16,7 +17,7 @@ import {
   declarationProblems, composeDeclaration, comparableDeclaration, routesOutsideVocabulary, SetesApiDeclarationDoc, CodePair,
 } from '../registry/declaration-compare'
 import { loadRegistryDeclaration } from '../registry/declaration'
-import { PRIVILEGE_ID, PrivilegeName, pairKey, canonicalKey } from '../registry/registry-guard'
+import { PRIVILEGE_ID, PrivilegeName, pairKey, canonicalKey, ORDER_BRANCH_INTERFACES } from '../registry/registry-guard'
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const SCRIPT = path.join(ROOT, 'scripts', 'setes-api-declaration.ts')
@@ -82,5 +83,43 @@ describe('D-AU38 — cerca de igualdade: o código das três APIs e do app × a 
     expect(comparableDeclaration(now.declaration)).toBe(comparableDeclaration(decl))      // o par a mais não volta: não é código
     expect(declarationProblems(pairs, copy, code.appKeys).map(p => `${p.kind}: ${p.detail}`))
       .toEqual([`declarado-sem-codigo: ${extra.i} × ${extra.p} declarado (api) e nenhum código o opera`])
+  })
+})
+
+// auth-api:AUTH.E3.P2.T1 (PM-34; D-AU40): a peça `access` saiu do núcleo no `fiscal-api` 56b6a2c (tag v8.0.0) e é `auth-api/access`; o
+// vocabulário dos verbos é lido do `.d.ts` dela INSTALADO na irmã. Uma irmã falsa em pasta temporária, com o domínio do ramo certo.
+describe('AUTH.E3.P2.T1 — o vocabulário vem do auth-api/access instalado na irmã', () => {
+  const names = Object.keys(PRIVILEGE_ID)
+  const accessDts = (list: string[]) => 'export declare const PRIVILEGE_NAMES: readonly [' + list.map(n => JSON.stringify(n)).join(', ') + '];\n'
+  const factsDts = 'export type OrderInterfaceKey = ' + ORDER_BRANCH_INTERFACES.map(k => "'" + k + "'").join(' | ') + ';\n'
+  const fake = (accessRel: string | null, list: string[]): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-e3-p2-'))
+    const put = (rel: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+      fs.writeFileSync(path.join(dir, rel), text)
+    }
+    put('node_modules/fiscal-api/dist/erp/facts.d.ts', factsDts)
+    if (accessRel) put(accessRel, accessDts(list))
+    return dir
+  }
+  const made: string[] = []
+  afterAll(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }) })
+
+  it('(a) só com o access.d.ts antigo do núcleo: o vocabulário não é lido, e a mensagem nomeia o auth-api', () => {
+    const dir = fake('node_modules/fiscal-api/dist/access/access.d.ts', names); made.push(dir)
+    expect(installedCoreProblems(dir, 'falsa'))
+      .toEqual(['falsa: o vocabulário do núcleo instalado não foi lido (node_modules/auth-api/dist/access/access.d.ts)'])
+  })
+
+  it('(b) com o access.d.ts do auth-api e os 12 nomes: confere', () => {
+    const dir = fake('node_modules/auth-api/dist/access/access.d.ts', names); made.push(dir)
+    expect(installedCoreProblems(dir, 'falsa')).toEqual([])
+  })
+
+  it('(c) com um nome a menos: acusa a diferença, não a leitura (D-PV53)', () => {
+    const dir = fake('node_modules/auth-api/dist/access/access.d.ts', names.slice(0, -1)); made.push(dir)
+    const got = installedCoreProblems(dir, 'falsa')
+    expect([got.length, got.filter(p => p.includes('difere de PRIVILEGE_ID (D-PV53)')).length, got.filter(p => p.includes('não foi lido')).length])
+      .toEqual([1, 1, 0])
   })
 })

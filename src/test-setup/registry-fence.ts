@@ -3,7 +3,8 @@
 // setes-api (D-PV50 item 5): `grantSqlCounts`, `identifierUses`, `exportedNames`, `privilegeConstants` e `LOOSE_PROBES` (higiene interna
 // dele: SQL da concessão, leitores, classificação de exports, `PRIVILEGE_<NOME>` solto). Entrou: a nfe-api (`NFE_PRIMITIVES`, consumidor
 // `nfe` — lacuna (ii) da D-PV50), as irmãs `setes-api`/`nfe-api` no `findSiblingRepo` e o leitor de tupla de TIPO (`tupleTypeStrings`):
-// o vocabulário e o domínio do ramo vêm do pacote `fiscal-api` INSTALADO em cada irmã, lidos dos `.d.ts` (D-F228), sem executar código
+// o vocabulário vem do pacote `auth-api/access` e o domínio do ramo do pacote `fiscal-api`, INSTALADOS em cada irmã, lidos dos `.d.ts`
+// (D-F228; o `access` saiu do núcleo, D-AU40 — auth-api:AUTH.E3.P2), sem executar código
 // da irmã. A regra: `D:\Vault\projetos\auth-api\SUBJECT\OPERACAO\skills\interface-e-privilegios.md` (D-AU37).
 //
 // PREDICADO da cerca do catálogo de privilégios (D-PV9 — Valdo 2026-10-18, `Infra-IA/prompts/prompt_privilegios_interfaces.md`;
@@ -74,7 +75,7 @@ export const API_PRIMITIVES: readonly Primitive[] = [
  */
 export const API_IMPL_REASONS: Readonly<Record<string, string>> = {
   'src/shared/auth/require-privilege.ts': 'as primitivas (adaptador Express do veredito único — costura A1)',
-  'src/shared/access/index.ts': 'o adaptador do veredito único (`fiscal-api/access` — a pilha de views; o verbo pelo NOME)',
+  'src/shared/access/index.ts': 'o adaptador do veredito único (`auth-api/access` — a pilha de views; o verbo pelo NOME)',
   'src/shared/auth/module-privilege-gate.ts': 'a guarda POR ROTEADOR (D-PV2): os pares vêm da tabela `listGatedRoutes()` (D-PV14)',
   'src/shared/auth/configure-privilege.ts': 'a REGRA do CONFIGURAR (D-PV25): CONFIGURAR na interface ALVO, dinâmica — o conjunto (toda ' +
     'interface com config ou campo no catálogo + general-configs) é conferido contra o banco pelo boot e pelo teste ao vivo (D-PV51)',
@@ -96,7 +97,7 @@ export const RESOLVER_FILE = 'src/modules/billing/billing.interface-resolver.ts'
 export const NFSE_PRIMITIVES: readonly Primitive[] = [
   { name: 'requireBranchPrivilege', key: { keys: ORDER_BRANCH_INTERFACES }, priv: { arg: 3 } },
   { name: 'passScope',              key: { arg: 2 },                        priv: { arg: 3 } },
-  // o veredito do núcleo (`fiscal-api/access`) chamado DIRETO fora de guards.ts é uma guarda nova: lida como as outras
+  // o veredito (`auth-api/access`, antes `fiscal-api/access` — D-AU40) chamado DIRETO fora de guards.ts é uma guarda nova: lida como as outras
   { name: 'accessVerdict',          key: { arg: 2 },                        priv: { arg: 3 } },
   { name: 'grantedKeys',            key: { arg: 2 },                        priv: { arg: 3 } },
 ]
@@ -119,11 +120,12 @@ export function nfePrimitives(nfeBranchKeys: readonly string[]): readonly Primit
 export const NFE_IMPL = ['src/modules/guards.ts']
 /** Onde a nfe-api declara os ramos da NF-e (`NFE_BRANCH_KEYS`). */
 export const NFE_BRANCH_FILE = 'src/modules/guards.ts'
-/** Os `.d.ts` do núcleo instalado em cada irmã: o vocabulário (`PRIVILEGE_NAMES`) e o domínio do ramo (`OrderInterfaceKey`). */
-export const CORE_ACCESS_DTS = 'node_modules/fiscal-api/dist/access/access.d.ts'
+/** Os `.d.ts` instalados em cada irmã: o vocabulário (`PRIVILEGE_NAMES`, do `auth-api/access` — D-AU40, auth-api:AUTH.E3.P2) e o domínio
+ * do ramo (`OrderInterfaceKey`, do núcleo `fiscal-api`). */
+export const CORE_ACCESS_DTS = 'node_modules/auth-api/dist/access/access.d.ts'
 export const CORE_FACTS_DTS = 'node_modules/fiscal-api/dist/erp/facts.d.ts'
-// D-F228: o vocabulário dos verbos do núcleo (`PRIVILEGE_NAMES`) é lido do pacote INSTALADO (o valor que roda — `@shared/access`), não do
-// fonte da pasta irmã; a cerca o confere contra `PRIVILEGE_ID` (D-PV53).
+// D-F228: o vocabulário dos verbos (`PRIVILEGE_NAMES`) é lido do pacote INSTALADO (o valor que roda — `@shared/access`), não do fonte da
+// pasta irmã; desde o `fiscal-api` 8.0.0 o pacote é o `auth-api/access` (D-AU40); a cerca o confere contra `PRIVILEGE_ID` (D-PV53).
 
 export const APP_ROUTES_FILE = 'apps/web/lib/app/modules/home/interface_routes.dart'
 export const APP_IMPL = [
@@ -647,7 +649,7 @@ export function constStringArray(code: string, name: string): string[] | null {
 
 /**
  * Os textos de `export declare const NOME: readonly ['a', 'b', …]` (tupla de TIPO de um `.d.ts`) — ou null. O `constStringArray` só lê o
- * inicializador, que o `.d.ts` não tem (o vocabulário `PRIVILEGE_NAMES` do núcleo instalado — D-F228).
+ * inicializador, que o `.d.ts` não tem (o vocabulário `PRIVILEGE_NAMES` do `auth-api/access` instalado — D-F228, D-AU40).
  */
 export function tupleTypeStrings(code: string, name: string): string[] | null {
   const sf = ts.createSourceFile('x.d.ts', code, ts.ScriptTarget.Latest, true)
@@ -1097,7 +1099,8 @@ export function requireSibling(root: string, name: string, marker: string): stri
 }
 
 /**
- * O núcleo `fiscal-api` INSTALADO numa irmã (D-F228) confere com a auth-api: o vocabulário (`PRIVILEGE_NAMES` do `.d.ts`) = os nomes de
+ * Os pacotes INSTALADOS numa irmã (D-F228) conferem com a auth-api: o vocabulário (`PRIVILEGE_NAMES` do `.d.ts` do `auth-api/access`,
+ * D-AU40) = os nomes de
  * `PRIVILEGE_ID`, e o domínio do ramo (`OrderInterfaceKey`) = `ORDER_BRANCH_INTERFACES`. Devolve os problemas (vazio = confere).
  */
 export function installedCoreProblems(siblingRoot: string, label: string): string[] {
