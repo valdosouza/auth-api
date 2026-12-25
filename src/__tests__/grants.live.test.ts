@@ -9,6 +9,9 @@ import { installAccessFreeze } from '../ops/access-freeze'
 import { assertSessionViewReadable } from '../access/access'
 import { writeCutoverFact, migrationConnection } from '../test-setup/live-accounts'
 import { CREDENTIAL_ACT_READS, credentialActReads } from '../migration/credentials'
+import { syncInterfacePrivileges } from '../registry/registry.repository'
+import { centralDb } from '../db/central'
+import type { Queryable } from '../db/connection'
 
 /**
  * A conferência do GRANT (ops/grants.sql §3) no MySQL do dev — `npm run test:grants`, DEPOIS de o ops/grants.sql ser aplicado (o "vai").
@@ -185,6 +188,28 @@ describe('o central (AUTH.E2.P3 + P4): lê e escreve SÓ as colunas do código, 
     }
     await expectDenied('INSERT INTO setes_central.tb_institution_has_user (tb_institution_id, tb_user_id, invite_withdrawn_at) SELECT 1, 1, NULL FROM DUAL WHERE 1 = 0')
     await expectDenied('INSERT INTO setes_central.tb_user (id) SELECT 1 FROM DUAL WHERE 1 = 0')
+  })
+  // auth-api:AUTH.E3.P3 (PM-35): o `INSERT … ON DUPLICATE KEY UPDATE` do par tela × privilégio era recusado com 1143 (UPDATE em
+  // `tb_interface_id`, sem GRANT) e o `POST /v1/interfaces` dava 500; o `it` acima só testa o INSERT com `WHERE 1 = 0`, que não pega isso.
+  // Aqui roda o SQL REAL do código, com a conta `auth_api`, no `setes_central` do dev, em ids que não existem e dentro de uma transação
+  // desfeita: o UPDATE, o SELECT e o INSERT passam pelo GRANT e só a chave estrangeira recusa (1452). Nenhuma linha fica.
+  it('o par tela × privilégio grava dentro do GRANT (syncInterfacePrivileges): só a chave estrangeira recusa (1452), nada fica', async () => {
+    expect(centralDb()).toBe('setes_central')
+    const ghostInterface = 2147000001
+    const ghostPrivilege = 2147000002
+    const [[fk]] = await conn.query<any[]>('SELECT @@foreign_key_checks AS fk')
+    expect(Number(fk.fk)).toBe(1)                                    // sem a chave estrangeira o INSERT não pararia e gravaria de verdade
+    const [ghostsI] = await conn.query<any[]>('SELECT id FROM setes_central.tb_interface WHERE id = ?', [ghostInterface])
+    const [ghostsP] = await conn.query<any[]>('SELECT id FROM setes_central.tb_privilege WHERE id = ?', [ghostPrivilege])
+    expect([ghostsI, ghostsP]).toEqual([[], []])                     // os dois ids são de mentira; se existirem, nada roda
+    await conn.query('START TRANSACTION')
+    try {
+      await expect(syncInterfacePrivileges(conn as unknown as Queryable, ghostInterface, [ghostPrivilege])).rejects.toMatchObject({ errno: 1452 })
+    } finally {
+      await conn.query('ROLLBACK')                                   // a `conn` é de todos os `it`: nunca deixar a transação aberta
+    }
+    const [left] = await conn.query<any[]>('SELECT tb_interface_id FROM setes_central.tb_interface_has_privilege WHERE tb_interface_id = ?', [ghostInterface])
+    expect(left).toEqual([])
   })
 })
 
