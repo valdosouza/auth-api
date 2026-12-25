@@ -59,26 +59,53 @@ export async function deleteInterface(conn: Queryable, id: number): Promise<void
 }
 
 /**
- * Sincroniza `tb_interface_has_privilege` com os ids da tela, na transação de quem chama: selecionados → INSERT … ON DUPLICATE KEY
- * UPDATE (reativa o excluído); não selecionados → deleted='S'.
+ * Sincroniza `tb_interface_has_privilege` com os ids da tela, na transação de quem chama (auth-api:AUTH.E3.P3, PM-35). Sem o upsert do
+ * MariaDB: o `auth_api` tem UPDATE só em `active`, `deleted` e `updated_at` do par (`ops/grants.sql`), e o upsert pede UPDATE em
+ * `tb_interface_id` (1143 — o 500 do `POST /v1/interfaces`). Os passos, todos dentro do GRANT:
+ *   1. reativa os pares da lista que já existem (`active = 'S'`, `deleted = 'N'`: o excluído volta na mesma linha, PADROES_BANCO §3.1);
+ *   2. lê quais pares da lista existem (leitura consistente, sem trava: só poupa o INSERT);
+ *   3. INSERT puro de cada par que falta, um por par. Quem decide é o INSERT, não o retrato do passo 2: se o par apareceu depois dele
+ *      (1062, outra edição da mesma tela), reativa só aquele par e segue; qualquer outro erro (1452, privilégio inexistente) sobe;
+ *   4. desativa (`deleted = 'S'`) o que não veio na lista.
  */
 export async function syncInterfacePrivileges(conn: Queryable, interfaceId: number, privilegeIds: number[]): Promise<void> {
   const C = central()
   if (privilegeIds.length > 0) {
-    const values = privilegeIds.map(() => `(?, ?, 'S', NOW(), NOW(), 'N')`).join(', ')
-    const params = privilegeIds.flatMap(privilegeId => [interfaceId, privilegeId])
+    const ids = [...new Set(privilegeIds)]
     await conn.query(
-      `INSERT INTO ${C}.tb_interface_has_privilege
-         (tb_interface_id, tb_privilege_id, active, created_at, updated_at, deleted)
-       VALUES ${values}
-       ON DUPLICATE KEY UPDATE active = 'S', deleted = 'N', updated_at = NOW()`,
-      params
+      `UPDATE ${C}.tb_interface_has_privilege
+       SET active = 'S', deleted = 'N', updated_at = NOW()
+       WHERE tb_interface_id = ? AND tb_privilege_id IN (?)`,
+      [interfaceId, ids]
     )
+    const [found] = await conn.query<any[]>(
+      `SELECT tb_privilege_id FROM ${C}.tb_interface_has_privilege WHERE tb_interface_id = ? AND tb_privilege_id IN (?)`,
+      [interfaceId, ids]
+    )
+    const existing = new Set((found as any[]).map(r => Number(r.tb_privilege_id)))
+    for (const privilegeId of ids.filter(id => !existing.has(id))) {
+      try {
+        await conn.query(
+          `INSERT INTO ${C}.tb_interface_has_privilege
+             (tb_interface_id, tb_privilege_id, active, created_at, updated_at, deleted)
+           VALUES (?, ?, 'S', NOW(), NOW(), 'N')`,
+          [interfaceId, privilegeId]
+        )
+      } catch (e: any) {
+        if (e?.errno !== 1062 && e?.code !== 'ER_DUP_ENTRY') throw e
+        await conn.query(
+          `UPDATE ${C}.tb_interface_has_privilege
+           SET active = 'S', deleted = 'N', updated_at = NOW()
+           WHERE tb_interface_id = ? AND tb_privilege_id = ?`,
+          [interfaceId, privilegeId]
+        )
+      }
+    }
     await conn.query(
       `UPDATE ${C}.tb_interface_has_privilege
        SET deleted = 'S', updated_at = NOW()
        WHERE tb_interface_id = ? AND deleted = 'N' AND tb_privilege_id NOT IN (?)`,
-      [interfaceId, privilegeIds]
+      [interfaceId, ids]
     )
   } else {
     await conn.query(

@@ -8,6 +8,7 @@ import * as repo from '../registry/registry.repository'
 import { setRegistryDeclaration } from '../registry/declaration'
 import { createPrivilege, editPrivilege, removePrivilege } from '../registry/privileges'
 import { createInterface, editInterface, removeInterface, fetchInterface } from '../registry/interfaces'
+import type { InterfaceInput } from '../registry/interfaces'
 import { TEST_DECLARATION } from './fixtures/registry-declaration'
 import { writeCutoverFact } from '../test-setup/live-accounts'
 import { ensureInterfaceVendorOnly } from './fixtures/interface-vendor-only'
@@ -153,5 +154,29 @@ describe('registro ao vivo no central falso', () => {
     expect(await rows(`SELECT id FROM ${C('tb_interface')} WHERE i18n_key = 'half-way'`)).toEqual([])
     expect(await rows(`SELECT p.tb_interface_id FROM ${C('tb_interface_has_privilege')} p
       LEFT JOIN ${C('tb_interface')} i ON i.id = p.tb_interface_id WHERE i.id IS NULL`)).toEqual([])
+  })
+
+  // auth-api:AUTH.E3.P3 (PM-35): o par grava sem `ON DUPLICATE KEY UPDATE` (o GRANT por coluna da `auth_api` não deixa — 1143 em
+  // `tb_interface_id`, o 500 do POST /v1/interfaces). Aqui a conta é a administrativa, então o que se prova é o efeito do SQL novo no banco:
+  // o excluído volta na MESMA linha, o que falta nasce, o que sobra sai, e repetir a lista não dá 1062. O GRANT é do `test:grants`.
+  it('o par tela × privilégio: reativa o excluído na mesma linha, cria o que falta, desativa o resto; repetir a lista não muda nada', async () => {
+    const then = '2026-12-10 08:00:00'
+    await root.query(`INSERT INTO ${C('tb_interface')} (id, group_default, i18n_key, description, kind, vendor_only, created_at, updated_at, deleted)
+      VALUES (500, 'Cadastros', NULL, 'Tela do par', 'T', 'N', ?, ?, 'N')`, [then, then])
+    for (const [p, active, deleted] of [[1, 'S', 'N'], [6, 'S', 'N'], [3, 'N', 'S']] as const) {
+      await root.query(`INSERT INTO ${C('tb_interface_has_privilege')} (tb_interface_id, tb_privilege_id, active, created_at, updated_at, deleted)
+        VALUES (500, ?, ?, ?, ?, ?)`, [p, active, then, then, deleted])
+    }
+    const pairs = () => rows(`SELECT tb_privilege_id AS p, active, deleted, created_at AS c FROM ${C('tb_interface_has_privilege')}
+      WHERE tb_interface_id = 500 ORDER BY tb_privilege_id`)
+    const input: InterfaceInput = { description: 'Tela do par', kind: 'T', groupDefault: 'Cadastros' }
+    await editInterface(500, input, [6, 3, 8])
+    const after = await pairs()
+    expect(after.map(r => [r.p, r.active, r.deleted])).toEqual([[1, 'S', 'S'], [3, 'S', 'N'], [6, 'S', 'N'], [8, 'S', 'N']])
+    expect(after.filter(r => r.p !== 8).map(r => r.c)).toEqual([then, then, then])   // a mesma linha: o created_at é o de antes
+    expect(after.find(r => r.p === 8)?.c).not.toBe(then)                               // o 8 nasceu agora
+    await editInterface(500, input, [6, 3, 8])                                         // de novo: nada além do updated_at, sem 1062
+    expect(await pairs()).toEqual(after)
+    expect((await fetchInterface(500)).privilegeIds).toEqual([3, 6, 8])
   })
 })
