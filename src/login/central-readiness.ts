@@ -28,7 +28,10 @@ export const CENTRAL_READS: Readonly<Record<string, readonly string[]>> = Object
   tb_privilege:            ['id', 'description', 'deleted'],
 })
 
-/** Uma escrita central por coluna: o que o `INSERT` grava e o que o `UPDATE` (inclusive o `ON DUPLICATE KEY UPDATE`) muda. */
+/**
+ * Uma escrita central por coluna: o que o `INSERT` grava e o que o `UPDATE` muda. O código não usa `INSERT … ON DUPLICATE KEY UPDATE` (a cerca
+ * `central-sql-fence` o proíbe): em 2026-12-25 o MariaDB o recusou por falta de UPDATE em `tb_interface_id`, coluna sem UPDATE no GRANT.
+ */
 export interface CentralWrite { readonly insert: readonly string[]; readonly update: readonly string[] }
 
 /**

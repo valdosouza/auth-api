@@ -45,12 +45,11 @@ function usesOf(file: string): Use[] {
       tables.push(m[1])
       if (m[2] && !['where', 'set', 'on'].includes(m[2])) aliases.set(m[2], m[1])
     }
-    // auth-api:AUTH.E2.P4: o INSERT grava as colunas da sua lista; o ON DUPLICATE KEY UPDATE muda as do seu SET
+    // auth-api:AUTH.E2.P4: o INSERT grava as colunas da sua lista. O `ON DUPLICATE KEY UPDATE` não é lido aqui: é PROIBIDO (AUTH.E3.P3,
+    // `odkuIn` abaixo) — o MariaDB o recusa se a conta não tem UPDATE em todas as colunas que ele toca
     const ins = /\bINSERT\s+INTO\s+\$\{(?:central\(\)|C)\}\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)/.exec(sql)
     if (ins) {
       for (const c of cols(ins[2])) out.push({ file, table: ins[1], column: c, kind: 'insert' })
-      const odku = /\bON DUPLICATE KEY UPDATE\b([\s\S]*)$/.exec(sql)?.[1] ?? ''
-      for (const m of odku.matchAll(/(?:^|,)\s*([a-z_][a-z0-9_]*)\s*=/g)) out.push({ file, table: ins[1], column: m[1], kind: 'update' })
       sql = sql.replace(ins[0], ' ').replace(/\bVALUES\b[\s\S]*$/, ' ')
       continue
     }
@@ -74,6 +73,13 @@ function usesOf(file: string): Use[] {
 }
 
 const uses = FILES.flatMap(usesOf)
+
+/**
+ * auth-api:AUTH.E3.P3 (PM-35): os SQL centrais do texto que usam `ON DUPLICATE KEY UPDATE`. Proibido: o `auth_api` tem UPDATE por coluna
+ * (`ops/grants.sql`) e o MariaDB recusou o upsert do par tela × privilégio com 1143 em `tb_interface_id`, coluna sem UPDATE (o 500 do
+ * `POST /v1/interfaces`, 2026-12-25). A cerca modelava o upsert como UPDATE só das colunas do SET, e isso passava no verde.
+ */
+const odkuIn = (src: string) => statements(src).filter(t => /\bON\s+DUPLICATE\s+KEY\b/i.test(t))
 
 describe('cerca: o SQL do código ⊂ a lista do banco central', () => {
   it('a cerca acha o SQL central de cada arquivo que cita central() (nenhum SQL central fora de template literal)', () => {
@@ -107,5 +113,23 @@ describe('cerca: o SQL do código ⊂ a lista do banco central', () => {
   })
   it('nenhum SQL central cita a senha antiga', () => {
     expect(uses.filter(u => /^(password|activation_key|password_author_role)$/.test(u.column) && u.table === 'tb_user')).toEqual([])
+  })
+  it('AUTH.E3.P3: nenhum SQL central usa ON DUPLICATE KEY UPDATE (o GRANT é por coluna e o MariaDB recusa o upsert com 1143)', () => {
+    expect(FILES.filter(f => odkuIn(fs.readFileSync(path.join(ROOT, f), 'utf8')).length > 0)).toEqual([])
+  })
+  it('AUTH.E3.P3, a cerca morde: o INSERT … ON DUPLICATE do código antigo (texto plantado) é achado', () => {
+    const planted = [
+      'const q = `INSERT INTO ${C}.tb_interface_has_privilege',
+      "  (tb_interface_id, tb_privilege_id, active, created_at, updated_at, deleted) VALUES (?, ?, 'S', NOW(), NOW(), 'N')",
+      "  ON DUPLICATE KEY UPDATE active = 'S', deleted = 'N', updated_at = NOW()`",
+    ].join('\n')
+    expect(odkuIn(planted)).toHaveLength(1)
+  })
+  it('AUTH.E3.P3, a cerca não acusa o que não é upsert: o UPDATE e o INSERT puro (texto plantado) passam', () => {
+    const planted = [
+      "const a = `UPDATE ${C}.tb_interface_has_privilege SET active = 'S', deleted = 'N', updated_at = NOW() WHERE tb_interface_id = ?`",
+      "const b = `INSERT INTO ${C}.tb_interface_has_privilege (tb_interface_id, tb_privilege_id) VALUES (?, ?)`",
+    ].join('\n')
+    expect(odkuIn(planted)).toEqual([])
   })
 })
